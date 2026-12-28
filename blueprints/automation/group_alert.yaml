@@ -1,0 +1,11 @@
+alias: Grid Pulse Alert
+description: 'Trigger alert when grid pulse group is active'
+trigger:
+  - platform: state
+    entity_id: group.grid_pulse_group
+    to: 'on'
+action:
+  - service: notify.persistent_notification
+    data:
+      title: "Grid Pulse Alert"
+      message: "The grid pulse group has been activated!"

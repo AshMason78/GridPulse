@@ -1,0 +1,10 @@
+{
+  "domain": "gridpulse",
+  "name": "GridPulse",
+  "version": "1.0.0",
+  "documentation": "https://github.com",
+  "dependencies": ["frontend", "http"],
+  "codeowners": ["@ashmason78"],
+  "config_flow": true,
+  "iot_class": "calculated"
+}
