@@ -14,6 +14,7 @@ class GridPulseCard extends HTMLElement {
       name: 'Grid Pulse',
       show_profile: true,
       show_source: true,
+      show_history: true,
       day: null,
       ...config,
     };
@@ -26,6 +27,9 @@ class GridPulseCard extends HTMLElement {
   }
 
   getCardSize() {
+    if (this._config.show_history) {
+      return 7;
+    }
     return this._config.show_profile ? 5 : 3;
   }
 
@@ -44,6 +48,7 @@ class GridPulseCard extends HTMLElement {
 
     const profile = state.attributes.profile || {};
     const dayForecasts = state.attributes.day_forecasts || {};
+    const history = state.attributes.history || [];
     const source = this._config.source
       ? this._hass.states[this._config.source]
       : null;
@@ -53,10 +58,13 @@ class GridPulseCard extends HTMLElement {
       ? `${source.state}${source.attributes.unit_of_measurement ? ` ${source.attributes.unit_of_measurement}` : ''}`
       : 'Not configured';
     const profileHtml = this._config.show_profile
-      ? this._profileHtml(dayForecasts, profile)
+      ? this._profileHtml(dayForecasts, profile, history)
       : '';
     const sourceHtml = this._config.show_source
       ? `<div class="source"><span>Source sensor</span><strong>${this._escape(sourceValue)}</strong></div>`
+      : '';
+    const historyHtml = this._config.show_history
+      ? this._historyHtml(history)
       : '';
 
     this.shadowRoot.innerHTML = this._styles(`
@@ -73,14 +81,18 @@ class GridPulseCard extends HTMLElement {
         </div>
         ${sourceHtml}
         ${profileHtml}
+        ${historyHtml}
       </ha-card>
     `);
     this.shadowRoot.querySelectorAll('.day-button').forEach((button) => {
       button.addEventListener('click', () => this._selectDay(button.dataset.day));
     });
+    this.shadowRoot.querySelectorAll('.history-page').forEach((button) => {
+      button.addEventListener('click', () => this._historyPage(button.dataset.page));
+    });
   }
 
-  _profileHtml(dayForecasts, profile) {
+  _profileHtml(dayForecasts, profile, history) {
     const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     const labels = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const now = new Date();
@@ -112,6 +124,7 @@ class GridPulseCard extends HTMLElement {
     const dayTotal = complete
       ? `${total.toFixed(2)} kWh predicted`
       : `${readyHours}/24 hours ready — collecting data`;
+    const comparison = this._actualVsPredicted(selectedDay, forecastHours, history);
 
     return `
       <div class="profile">
@@ -122,6 +135,81 @@ class GridPulseCard extends HTMLElement {
         <div class="day-buttons">${dayButtons}</div>
         <div class="day-total">${labels[days.indexOf(selectedDay)]}: ${dayTotal}</div>
         <div class="hours">${bars}</div>
+        ${comparison}
+      </div>
+    `;
+  }
+
+  _actualVsPredicted(day, forecastHours, history) {
+    const dateKeys = new Set();
+    const recordsByDate = {};
+
+    history.forEach((record) => {
+      if (!record.timestamp || !record.bucket || record.interval_kwh === null) {
+        return;
+      }
+      const intervalStart = new Date(record.timestamp);
+      intervalStart.setHours(intervalStart.getHours() - 1);
+      const recordDay = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][intervalStart.getDay()];
+      if (recordDay !== day) {
+        return;
+      }
+      const dateKey = [
+        intervalStart.getFullYear(),
+        String(intervalStart.getMonth() + 1).padStart(2, '0'),
+        String(intervalStart.getDate()).padStart(2, '0'),
+      ].join('-');
+      dateKeys.add(dateKey);
+      recordsByDate[dateKey] = recordsByDate[dateKey] || {};
+      const hour = record.bucket.slice(-2);
+      recordsByDate[dateKey][hour] = record.interval_kwh;
+    });
+
+    const latestDate = Array.from(dateKeys).sort().pop();
+    const actual = latestDate ? recordsByDate[latestDate] : {};
+    const predictedValues = Array.from({ length: 24 }, (_, hour) => {
+      const key = String(hour).padStart(2, '0');
+      const value = forecastHours ? forecastHours[key] : null;
+      return Number.isFinite(value) ? value : null;
+    });
+    const actualValues = Array.from({ length: 24 }, (_, hour) => {
+      const key = String(hour).padStart(2, '0');
+      const value = actual[key];
+      return Number.isFinite(value) ? value : null;
+    });
+    const max = Math.max(
+      ...predictedValues.filter(Number.isFinite),
+      ...actualValues.filter(Number.isFinite),
+      1
+    );
+    const bars = Array.from({ length: 24 }, (_, hour) => {
+      const predicted = predictedValues[hour];
+      const actualValue = actualValues[hour];
+      const predictedHeight = predicted !== null ? Math.max(3, (predicted / max) * 100) : 2;
+      const actualHeight = actualValue !== null ? Math.max(3, (actualValue / max) * 100) : 2;
+      const hourLabel = String(hour).padStart(2, '0');
+      return `
+        <div class="comparison-hour" title="${hourLabel}:00 predicted ${predicted !== null ? predicted.toFixed(3) : 'N/A'} kWh; actual ${actualValue !== null ? actualValue.toFixed(3) : 'N/A'} kWh">
+          <span class="predicted-bar" style="height:${predictedHeight}%"></span>
+          <span class="actual-bar" style="height:${actualHeight}%"></span>
+        </div>
+      `;
+    }).join('');
+    const actualLabel = latestDate
+      ? `Latest actual ${day}: ${latestDate}`
+      : `No actual ${day} history`;
+
+    return `
+      <div class="comparison">
+        <div class="comparison-title">
+          Predicted vs latest actual
+          <span>${actualLabel}</span>
+        </div>
+        <div class="comparison-legend">
+          <span><i class="predicted"></i>Predicted</span>
+          <span><i class="actual"></i>Actual</span>
+        </div>
+        <div class="comparison-hours">${bars}</div>
       </div>
     `;
   }
@@ -135,6 +223,49 @@ class GridPulseCard extends HTMLElement {
   _selectDay(day) {
     this._selectedDay = day;
     this.render();
+  }
+
+  _historyPage(page) {
+    this._historyPageNumber = Number(page);
+    this.render();
+  }
+
+  _historyHtml(history) {
+    const pageSize = 50;
+    const pageCount = Math.max(1, Math.ceil(history.length / pageSize));
+    const page = Math.min(this._historyPageNumber || 0, pageCount - 1);
+    const start = page * pageSize;
+    const rows = history.slice().reverse().slice(start, start + pageSize).map((record) => `
+      <tr>
+        <td>${this._escape(record.timestamp || '')}</td>
+        <td>${this._escape(record.source_kwh ?? '')}</td>
+        <td>${this._escape(record.interval_kwh ?? '')}</td>
+        <td>${this._escape(record.bucket || '')}</td>
+        <td>${this._escape(record.status || '')}</td>
+      </tr>
+    `).join('');
+    const previousDisabled = page === 0 ? ' disabled' : '';
+    const nextDisabled = page >= pageCount - 1 ? ' disabled' : '';
+
+    return `
+      <div class="history">
+        <div class="history-title">
+          Raw hourly history
+          <span>${history.length} records (latest 1000 retained)</span>
+        </div>
+        <div class="history-table-wrap">
+          <table>
+            <thead><tr><th>Timestamp</th><th>Source kWh</th><th>Interval kWh</th><th>Bucket</th><th>Status</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="5">No hourly history recorded yet.</td></tr>'}</tbody>
+          </table>
+        </div>
+        <div class="history-pagination">
+          <button class="history-page" data-page="${page - 1}"${previousDisabled}>Newer</button>
+          <span>Page ${page + 1}/${pageCount}</span>
+          <button class="history-page" data-page="${page + 1}"${nextDisabled}>Older</button>
+        </div>
+      </div>
+    `;
   }
 
   _styles(content) {
@@ -159,6 +290,28 @@ class GridPulseCard extends HTMLElement {
         .hours { display:flex; align-items:flex-end; gap:2px; height:90px; }
         .bar { flex:1; min-width:1px; background:var(--disabled-text-color); opacity:.35; }
         .bar.active { background:var(--primary-color); opacity:1; }
+        .comparison { margin-top:16px; padding-top:12px; border-top:1px solid var(--divider-color); }
+        .comparison-title { display:flex; justify-content:space-between; font-weight:500; }
+        .comparison-title span,.comparison-legend { color:var(--secondary-text-color); font-size:.85rem; }
+        .comparison-legend { display:flex; gap:12px; margin:8px 0; }
+        .comparison-legend i { display:inline-block; width:10px; height:10px; margin-right:4px; }
+        .comparison-legend i.predicted { background:var(--primary-color); }
+        .comparison-legend i.actual { background:var(--accent-color,#ff9800); }
+        .comparison-hours { display:flex; align-items:flex-end; gap:2px; height:110px; }
+        .comparison-hour { flex:1; display:flex; align-items:flex-end; gap:1px; height:100%; min-width:2px; }
+        .predicted-bar,.actual-bar { flex:1; min-width:1px; }
+        .predicted-bar { background:var(--primary-color); opacity:.85; }
+        .actual-bar { background:var(--accent-color,#ff9800); opacity:.85; }
+        .history { margin-top:16px; padding-top:12px; border-top:1px solid var(--divider-color); }
+        .history-title { display:flex; justify-content:space-between; font-weight:500; margin-bottom:8px; }
+        .history-title span { color:var(--secondary-text-color); font-size:.85rem; }
+        .history-table-wrap { overflow-x:auto; }
+        table { width:100%; border-collapse:collapse; font-size:.78rem; }
+        th,td { padding:6px 8px; border-bottom:1px solid var(--divider-color); text-align:left; white-space:nowrap; }
+        th { color:var(--secondary-text-color); }
+        .history-pagination { display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
+        .history-pagination button { border:0; border-radius:4px; padding:5px 8px; background:var(--secondary-background-color); color:var(--primary-text-color); cursor:pointer; }
+        .history-pagination button:disabled { opacity:.4; cursor:default; }
         .error { padding:16px; color:var(--error-color); }
       </style>
       ${content}
@@ -166,11 +319,16 @@ class GridPulseCard extends HTMLElement {
   }
 }
 
-customElements.define('grid-pulse-card', GridPulseCard);
+if (!customElements.get('grid-pulse-card')) {
+  customElements.define('grid-pulse-card', GridPulseCard);
+}
+if (!customElements.get('grid-pulse-card-v2')) {
+  customElements.define('grid-pulse-card-v2', GridPulseCard);
+}
 
 window.customCards = window.customCards || [];
 window.customCards.push({
-  type: 'grid-pulse-card',
+  type: 'grid-pulse-card-v2',
   name: 'GridPulse',
   description: 'Displays a GridPulse prediction and weekly hourly profile.',
 });

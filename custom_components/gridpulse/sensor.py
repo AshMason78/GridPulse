@@ -25,7 +25,8 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_SENSOR
 
 _LOGGER = logging.getLogger(__name__)
-STORAGE_VERSION = 2
+STORAGE_VERSION = 3
+HISTORY_LIMIT = 1000
 MINIMUM_FORECAST_SAMPLES = 3
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
@@ -40,14 +41,23 @@ class GridPulseStore(Store):
         old_data: dict,
     ) -> dict:
         """Migrate version 1 profiles to include sample counts."""
+        if old_major_version == 1:
+            profile = old_data.get("profile", {})
+            return {
+                "profile": profile,
+                "last_energy_kwh": old_data.get("last_energy_kwh", 0.0),
+                "sample_counts": {key: 1 for key in profile},
+                "history": [],
+            }
+        if old_major_version == 2:
+            return {
+                "profile": old_data.get("profile", {}),
+                "last_energy_kwh": old_data.get("last_energy_kwh", 0.0),
+                "sample_counts": old_data.get("sample_counts", {}),
+                "history": [],
+            }
         if old_major_version != 1:
             raise NotImplementedError
-        profile = old_data.get("profile", {})
-        return {
-            "profile": profile,
-            "last_energy_kwh": old_data.get("last_energy_kwh", 0.0),
-            "sample_counts": {key: 1 for key in profile},
-        }
 
 
 async def async_setup_entry(
@@ -78,6 +88,7 @@ class GridPulseSensor(SensorEntity):
             "last_energy_kwh": 0.0,
             "profile": {},
             "sample_counts": {},
+            "history": [],
             "day_forecasts": {},
             "forecast_status": {
                 "minimum_samples": MINIMUM_FORECAST_SAMPLES,
@@ -117,6 +128,7 @@ class GridPulseSensor(SensorEntity):
                 self._attributes["profile"] = data.get("profile", {})
                 self._attributes["last_energy_kwh"] = data.get("last_energy_kwh", 0.0)
                 self._attributes["sample_counts"] = data.get("sample_counts", {})
+                self._attributes["history"] = data.get("history", [])
                 for key in self._attributes["profile"]:
                     self._attributes["sample_counts"].setdefault(key, 1)
                 self._refresh_forecasts()
@@ -132,6 +144,7 @@ class GridPulseSensor(SensorEntity):
                     "profile": self._attributes["profile"],
                     "last_energy_kwh": self._attributes["last_energy_kwh"],
                     "sample_counts": self._attributes["sample_counts"],
+                    "history": self._attributes["history"],
                 }
             )
         except (OSError, HomeAssistantError) as err:
@@ -183,12 +196,17 @@ class GridPulseSensor(SensorEntity):
         last_kwh = float(self._attributes.get("last_energy_kwh", 0.0))
         profile = self._attributes["profile"]
         sample_counts = self._attributes["sample_counts"]
+        history = self._attributes["history"]
 
         interval_start = now - timedelta(hours=1)
         key = f"{DAYS[interval_start.weekday()]}_{interval_start.hour:02d}"
 
-        if last_kwh > 0:
+        interval_kwh = None
+        status = "first_sample"
+        reset_detected = cur_kwh < last_kwh
+        if last_kwh > 0 and not reset_detected:
             hour_kwh = cur_kwh - last_kwh if cur_kwh >= last_kwh else cur_kwh
+            interval_kwh = hour_kwh
             if 0 <= hour_kwh <= 12.0:
                 count = sample_counts.get(key, 0)
                 prev_kwh = float(profile.get(key, hour_kwh))
@@ -199,6 +217,25 @@ class GridPulseSensor(SensorEntity):
                 )
                 profile[key] = updated_kwh
                 sample_counts[key] = count + 1
+                status = "recorded"
+            elif hour_kwh > 12.0:
+                status = "ignored_above_12"
+            else:
+                status = "ignored_negative"
+        if reset_detected:
+            interval_kwh = None
+            status = "reset"
+
+        history.append(
+            {
+                "timestamp": now.isoformat(),
+                "source_kwh": cur_kwh,
+                "interval_kwh": interval_kwh,
+                "bucket": key,
+                "status": status,
+            }
+        )
+        self._attributes["history"] = history[-HISTORY_LIMIT:]
 
         self._attributes["profile"] = profile
         self._attributes["sample_counts"] = sample_counts

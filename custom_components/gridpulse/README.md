@@ -12,3 +12,26 @@ A custom Home Assistant component for monitoring and recording energy usage.
 - GridPulse records hourly usage and predicts the current power draw.
 - Select a weekday in the custom card to view its 24-hour typical-day forecast.
 - A full day is ready after each hour has at least three weekly samples.
+
+## Lovelace card
+
+Add a manual card with:
+
+```yaml
+type: custom:grid-pulse-card-v2
+entity: sensor.grid_pulse_energy_recorder
+source: sensor.your_cumulative_energy_sensor
+name: Grid Pulse
+show_profile: true
+show_source: true
+show_history: true
+```
+
+Use `custom:grid-pulse-card-v2` when an older GridPulse card resource has already
+defined `custom:grid-pulse-card`.
+
+`show_history: true` displays the raw hourly testing table. It retains the latest
+1000 records and supports pagination.
+
+The selected weekday's 24-hour forecast is also compared against the latest
+actual selected weekday found in raw history.

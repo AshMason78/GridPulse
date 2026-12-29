@@ -58,6 +58,21 @@ async def test_midnight_update_records_previous_day_hour(hass):
     assert "tue_23" not in sensor._attributes["profile"]
 
 
+async def test_hourly_update_records_raw_history(hass):
+    hass.states.async_set("sensor.energy", "11", ENERGY_ATTRIBUTES)
+    sensor = _sensor(hass)
+    sensor._attributes["last_energy_kwh"] = 10.0
+
+    await sensor._async_hourly_update(datetime(2026, 1, 5, 1, 5))
+
+    record = sensor._attributes["history"][0]
+    assert record["timestamp"] == "2026-01-05T01:05:00"
+    assert record["source_kwh"] == 11.0
+    assert record["interval_kwh"] == 1.0
+    assert record["bucket"] == "mon_00"
+    assert record["status"] == "recorded"
+
+
 async def test_prediction_uses_kwh_hour_as_kw(hass):
     sensor = _sensor(hass)
     sensor._attributes["profile"] = {"mon_00": 2.5}
