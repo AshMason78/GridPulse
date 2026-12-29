@@ -1,0 +1,20 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configure GridPulse",
+        "description": "Select a cumulative kWh energy sensor. GridPulse learns its hourly usage profile and predicts the current power draw.",
+        "data": {
+          "sensor": "Energy sensor"
+        }
+      }
+    },
+    "error": {
+      "sensor_unavailable": "The selected sensor is unavailable.",
+      "invalid_sensor": "The selected sensor must be a cumulative kWh energy sensor with a total-increasing state class."
+    },
+    "abort": {
+      "already_configured": "GridPulse is already configured for this sensor."
+    }
+  }
+}

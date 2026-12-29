@@ -1,11 +1,26 @@
-alias: Grid Pulse Alert
-description: 'Trigger alert when grid pulse group is active'
+blueprint:
+  name: Grid Pulse Alert
+  description: Trigger an alert when a selected Home Assistant group becomes active.
+  domain: automation
+  input:
+    grid_pulse_group:
+      name: Grid Pulse group
+      description: Select the manually-created group that represents Grid Pulse activity.
+      selector:
+        entity:
+          domain: group
+
 trigger:
   - platform: state
-    entity_id: group.grid_pulse_group
-    to: 'on'
+    entity_id: !input grid_pulse_group
+    to: "on"
+
+condition: []
+
 action:
   - service: notify.persistent_notification
     data:
       title: "Grid Pulse Alert"
-      message: "The grid pulse group has been activated!"
+      message: "The selected Grid Pulse group has been activated!"
+
+mode: single
