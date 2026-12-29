@@ -25,7 +25,29 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_SENSOR
 
 _LOGGER = logging.getLogger(__name__)
-STORAGE_VERSION = 1
+STORAGE_VERSION = 2
+MINIMUM_FORECAST_SAMPLES = 3
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+class GridPulseStore(Store):
+    """Store with migration from the original profile format."""
+
+    async def _async_migrate_func(
+        self,
+        old_major_version: int,
+        old_minor_version: int,
+        old_data: dict,
+    ) -> dict:
+        """Migrate version 1 profiles to include sample counts."""
+        if old_major_version != 1:
+            raise NotImplementedError
+        profile = old_data.get("profile", {})
+        return {
+            "profile": profile,
+            "last_energy_kwh": old_data.get("last_energy_kwh", 0.0),
+            "sample_counts": {key: 1 for key in profile},
+        }
 
 
 async def async_setup_entry(
@@ -55,11 +77,22 @@ class GridPulseSensor(SensorEntity):
         self._attributes = {
             "last_energy_kwh": 0.0,
             "profile": {},
+            "sample_counts": {},
+            "day_forecasts": {},
+            "forecast_status": {
+                "minimum_samples": MINIMUM_FORECAST_SAMPLES,
+                "ready_days": [],
+                "days": {},
+            },
         }
 
         self.energy_sensor = self.config_entry.data[CONF_SENSOR]
         self._attr_unique_id = f"{config_entry.entry_id}_gridpulse_energy_recorder"
-        self._store = Store(hass, STORAGE_VERSION, f"gridpulse_profile_{config_entry.entry_id}")
+        self._store = GridPulseStore(
+            hass,
+            STORAGE_VERSION,
+            f"gridpulse_profile_{config_entry.entry_id}",
+        )
         self._unsub_timer = None
 
     async def async_added_to_hass(self) -> None:
@@ -83,6 +116,10 @@ class GridPulseSensor(SensorEntity):
             if data:
                 self._attributes["profile"] = data.get("profile", {})
                 self._attributes["last_energy_kwh"] = data.get("last_energy_kwh", 0.0)
+                self._attributes["sample_counts"] = data.get("sample_counts", {})
+                for key in self._attributes["profile"]:
+                    self._attributes["sample_counts"].setdefault(key, 1)
+                self._refresh_forecasts()
                 self._recalculate_prediction(dt_util.now())
         except (OSError, json.JSONDecodeError, HomeAssistantError) as err:
             _LOGGER.error("Failed to load GridPulse profile: %s", err)
@@ -94,6 +131,7 @@ class GridPulseSensor(SensorEntity):
                 {
                     "profile": self._attributes["profile"],
                     "last_energy_kwh": self._attributes["last_energy_kwh"],
+                    "sample_counts": self._attributes["sample_counts"],
                 }
             )
         except (OSError, HomeAssistantError) as err:
@@ -102,8 +140,7 @@ class GridPulseSensor(SensorEntity):
     def _recalculate_prediction(self, now: datetime) -> None:
         """Calculate expected kW draw from the learned weekly/hourly profile."""
         profile = self._attributes["profile"]
-        days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-        key = f"{days[now.weekday()]}_{now.hour:02d}"
+        key = f"{DAYS[now.weekday()]}_{now.hour:02d}"
 
         if key in profile:
             self._attr_native_value = round(float(profile[key]), 2)
@@ -145,24 +182,75 @@ class GridPulseSensor(SensorEntity):
 
         last_kwh = float(self._attributes.get("last_energy_kwh", 0.0))
         profile = self._attributes["profile"]
+        sample_counts = self._attributes["sample_counts"]
 
         interval_start = now - timedelta(hours=1)
-        days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-        key = f"{days[interval_start.weekday()]}_{interval_start.hour:02d}"
+        key = f"{DAYS[interval_start.weekday()]}_{interval_start.hour:02d}"
 
         if last_kwh > 0:
             hour_kwh = cur_kwh - last_kwh if cur_kwh >= last_kwh else cur_kwh
             if 0 <= hour_kwh <= 12.0:
+                count = sample_counts.get(key, 0)
                 prev_kwh = float(profile.get(key, hour_kwh))
-                updated_kwh = round((prev_kwh * 0.75) + (hour_kwh * 0.25), 3)
+                updated_kwh = (
+                    round((prev_kwh * 0.75) + (hour_kwh * 0.25), 3)
+                    if count
+                    else round(hour_kwh, 3)
+                )
                 profile[key] = updated_kwh
+                sample_counts[key] = count + 1
 
         self._attributes["profile"] = profile
+        self._attributes["sample_counts"] = sample_counts
         self._attributes["last_energy_kwh"] = cur_kwh
+        self._refresh_forecasts()
         self._recalculate_prediction(now)
 
         await self._async_save_profile()
         self.async_write_ha_state()
+
+    def _refresh_forecasts(self) -> None:
+        """Build full-day forecasts from weekday/hour buckets with 3+ samples."""
+        profile = self._attributes["profile"]
+        sample_counts = self._attributes["sample_counts"]
+        day_forecasts = {}
+        forecast_status = {
+            "minimum_samples": MINIMUM_FORECAST_SAMPLES,
+            "ready_days": [],
+            "days": {},
+        }
+
+        for day in DAYS:
+            hours = {}
+            ready_hours = 0
+            for hour in range(24):
+                key = f"{day}_{hour:02d}"
+                count = sample_counts.get(key, 0)
+                if count >= MINIMUM_FORECAST_SAMPLES:
+                    hours[f"{hour:02d}"] = round(float(profile[key]), 3)
+                    ready_hours += 1
+                else:
+                    hours[f"{hour:02d}"] = None
+
+            complete = ready_hours == 24
+            day_forecasts[day] = {
+                "hours": hours,
+                "total_kwh": round(
+                    sum(value for value in hours.values() if value is not None),
+                    3,
+                ),
+                "ready_hours": ready_hours,
+                "complete": complete,
+            }
+            forecast_status["days"][day] = {
+                "ready_hours": ready_hours,
+                "complete": complete,
+            }
+            if complete:
+                forecast_status["ready_days"].append(day)
+
+        self._attributes["day_forecasts"] = day_forecasts
+        self._attributes["forecast_status"] = forecast_status
 
     @property
     def extra_state_attributes(self):

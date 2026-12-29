@@ -65,3 +65,45 @@ async def test_prediction_uses_kwh_hour_as_kw(hass):
     sensor._recalculate_prediction(datetime(2026, 1, 5, 0, 0))
 
     assert sensor._attr_native_value == 2.5
+
+
+def test_full_day_forecast_requires_three_weekly_samples(hass):
+    sensor = _sensor(hass)
+    sensor._attributes["profile"] = {
+        f"mon_{hour:02d}": float(hour) / 10
+        for hour in range(24)
+    }
+    sensor._attributes["sample_counts"] = {
+        f"mon_{hour:02d}": 3
+        for hour in range(24)
+    }
+    sensor._attributes["sample_counts"]["mon_12"] = 2
+
+    sensor._refresh_forecasts()
+
+    forecast = sensor._attributes["day_forecasts"]["mon"]
+    assert forecast["ready_hours"] == 23
+    assert forecast["complete"] is False
+    assert forecast["hours"]["12"] is None
+    assert forecast["hours"]["00"] == 0.0
+    assert sensor._attributes["forecast_status"]["minimum_samples"] == 3
+
+
+def test_complete_day_forecast_is_ready(hass):
+    sensor = _sensor(hass)
+    sensor._attributes["profile"] = {
+        f"mon_{hour:02d}": 1.0
+        for hour in range(24)
+    }
+    sensor._attributes["sample_counts"] = {
+        f"mon_{hour:02d}": 3
+        for hour in range(24)
+    }
+
+    sensor._refresh_forecasts()
+
+    forecast = sensor._attributes["day_forecasts"]["mon"]
+    assert forecast["complete"] is True
+    assert forecast["ready_hours"] == 24
+    assert forecast["total_kwh"] == 24.0
+    assert sensor._attributes["forecast_status"]["ready_days"] == ["mon"]

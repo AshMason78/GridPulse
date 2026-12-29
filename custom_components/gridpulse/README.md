@@ -10,3 +10,5 @@ A custom Home Assistant component for monitoring and recording energy usage.
 ## Configuration
 - Select a cumulative kWh energy sensor with a `total_increasing` state class.
 - GridPulse records hourly usage and predicts the current power draw.
+- Select a weekday in the custom card to view its 24-hour typical-day forecast.
+- A full day is ready after each hour has at least three weekly samples.
