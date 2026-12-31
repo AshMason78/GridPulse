@@ -25,6 +25,7 @@ name: Grid Pulse
 show_profile: true
 show_source: true
 show_history: true
+full_width: false
 ```
 
 Use `custom:grid-pulse-card-v2` when an older GridPulse card resource has already
@@ -35,3 +36,7 @@ defined `custom:grid-pulse-card`.
 
 The selected weekday's 24-hour forecast is also compared against the latest
 actual selected weekday found in raw history.
+
+The card responds to the dashboard column width. `full_width: true` spans all
+columns on a Sections dashboard. Masonry dashboards cannot span a card across
+columns using card configuration.

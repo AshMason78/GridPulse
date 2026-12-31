@@ -27,6 +27,7 @@ name: Grid Pulse
 show_profile: true
 show_source: true
 show_history: true
+full_width: false
 ```
 
 The card is not automatically added to a dashboard. Replace the entity IDs with
@@ -39,6 +40,11 @@ hourly records in Home Assistant storage.
 The card also compares the selected weekday's 24-hour predicted forecast with
 the latest actual selected weekday found in raw history. Missing actual hours
 are shown as unavailable.
+
+The card responds to the dashboard column width. On a Sections dashboard,
+`full_width: true` sets the card to span all grid columns. In a Masonry
+dashboard, full-width spanning is controlled by the dashboard layout and
+`full_width` cannot force a card across Masonry columns.
 
 ## Typical-day forecast
 

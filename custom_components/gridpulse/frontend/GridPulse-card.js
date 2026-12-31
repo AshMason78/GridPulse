@@ -15,9 +15,11 @@ class GridPulseCard extends HTMLElement {
       show_profile: true,
       show_source: true,
       show_history: true,
+      full_width: false,
       day: null,
       ...config,
     };
+    this.classList.toggle('full-width', this._config.full_width === true);
     this.render();
   }
 
@@ -271,27 +273,28 @@ class GridPulseCard extends HTMLElement {
   _styles(content) {
     return `
       <style>
-        :host { display:block; }
-        ha-card { padding:16px; background:var(--ha-card-background,var(--card-background-color,#fff)); color:var(--primary-text-color); }
-        .header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+        :host { display:block; min-width:0; container-type:inline-size; }
+        :host(.full-width) { grid-column:1/-1; }
+        ha-card { padding:16px; min-width:0; overflow:hidden; background:var(--ha-card-background,var(--card-background-color,#fff)); color:var(--primary-text-color); }
+        .header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; }
         .title { font-size:1.25rem; font-weight:500; }
         .subtitle,.source span,.profile-title span { color:var(--secondary-text-color); font-size:.85rem; }
         .prediction { text-align:right; }
         .prediction strong { display:block; font-size:2rem; line-height:1; color:var(--primary-color); }
         .prediction span { color:var(--secondary-text-color); font-size:.75rem; }
-        .source { display:flex; justify-content:space-between; margin-top:16px; padding:10px 0; border-top:1px solid var(--divider-color); }
+        .source { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:16px; padding:10px 0; border-top:1px solid var(--divider-color); }
         .source strong { font-weight:500; }
         .profile { margin-top:16px; padding-top:12px; border-top:1px solid var(--divider-color); }
-        .profile-title { display:flex; justify-content:space-between; margin-bottom:8px; font-weight:500; }
-        .day-buttons { display:flex; gap:4px; margin:8px 0; }
-        .day-button { flex:1; border:0; border-radius:4px; padding:5px 2px; background:var(--secondary-background-color); color:var(--primary-text-color); cursor:pointer; }
+        .profile-title { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px; font-weight:500; }
+        .day-buttons { display:flex; gap:4px; flex-wrap:wrap; margin:8px 0; }
+        .day-button { flex:1 0 44px; border:0; border-radius:4px; padding:5px 2px; background:var(--secondary-background-color); color:var(--primary-text-color); cursor:pointer; }
         .day-button.selected { background:var(--primary-color); color:var(--text-primary-color); }
         .day-total { color:var(--secondary-text-color); font-size:.85rem; margin-bottom:8px; }
         .hours { display:flex; align-items:flex-end; gap:2px; height:90px; }
         .bar { flex:1; min-width:1px; background:var(--disabled-text-color); opacity:.35; }
         .bar.active { background:var(--primary-color); opacity:1; }
         .comparison { margin-top:16px; padding-top:12px; border-top:1px solid var(--divider-color); }
-        .comparison-title { display:flex; justify-content:space-between; font-weight:500; }
+        .comparison-title { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-weight:500; }
         .comparison-title span,.comparison-legend { color:var(--secondary-text-color); font-size:.85rem; }
         .comparison-legend { display:flex; gap:12px; margin:8px 0; }
         .comparison-legend i { display:inline-block; width:10px; height:10px; margin-right:4px; }
@@ -303,16 +306,25 @@ class GridPulseCard extends HTMLElement {
         .predicted-bar { background:var(--primary-color); opacity:.85; }
         .actual-bar { background:var(--accent-color,#ff9800); opacity:.85; }
         .history { margin-top:16px; padding-top:12px; border-top:1px solid var(--divider-color); }
-        .history-title { display:flex; justify-content:space-between; font-weight:500; margin-bottom:8px; }
+        .history-title { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-weight:500; margin-bottom:8px; }
         .history-title span { color:var(--secondary-text-color); font-size:.85rem; }
         .history-table-wrap { overflow-x:auto; }
-        table { width:100%; border-collapse:collapse; font-size:.78rem; }
+        table { width:100%; min-width:760px; border-collapse:collapse; font-size:.78rem; }
         th,td { padding:6px 8px; border-bottom:1px solid var(--divider-color); text-align:left; white-space:nowrap; }
         th { color:var(--secondary-text-color); }
         .history-pagination { display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
         .history-pagination button { border:0; border-radius:4px; padding:5px 8px; background:var(--secondary-background-color); color:var(--primary-text-color); cursor:pointer; }
         .history-pagination button:disabled { opacity:.4; cursor:default; }
         .error { padding:16px; color:var(--error-color); }
+        @container (max-width: 560px) {
+          ha-card { padding:12px; }
+          .header { gap:10px; }
+          .prediction strong { font-size:1.65rem; }
+          .profile-title,.comparison-title,.history-title { align-items:flex-start; }
+          .day-button { flex-basis:42px; }
+          .comparison-hours { height:90px; }
+          .history-pagination { gap:8px; }
+        }
       </style>
       ${content}
     `;
