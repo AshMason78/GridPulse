@@ -319,11 +319,14 @@ class GridPulseCard extends HTMLElement {
   }
 }
 
-if (!customElements.get('grid-pulse-card')) {
-  customElements.define('grid-pulse-card', GridPulseCard);
-}
 if (!customElements.get('grid-pulse-card-v2')) {
   customElements.define('grid-pulse-card-v2', GridPulseCard);
+}
+if (!customElements.get('grid-pulse-card')) {
+  customElements.define(
+    'grid-pulse-card',
+    class GridPulseCardLegacy extends GridPulseCard {}
+  );
 }
 
 window.customCards = window.customCards || [];
