@@ -1,7 +1,7 @@
 {
   "domain": "gridpulse",
   "name": "GridPulse",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "documentation": "https://github.com/AshMason78/GridPulse",
   "dependencies": ["frontend", "http"],
   "codeowners": ["@ashmason78"],
