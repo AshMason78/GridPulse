@@ -54,6 +54,12 @@ events, expected load, charge required, and the 24-hour charge plan.
 Use `custom:grid-pulse-plan-card` for a separate 24-hour SOC/load/charge/
 discharge/event timeline.
 
+Add `usage_entity` to override the usage history sensor and
+`live_soc_entity` to anchor the plan to the current live battery SOC.
+
+The charge-plan sensor's `linked_sources` attribute lists every selected and
+auto-detected supplier, Axle, battery, solar, efficiency, and usage entity.
+
 The card responds to the dashboard column width. `full_width: true` spans all
 columns on a Sections dashboard. Masonry dashboards cannot span a card across
 columns using card configuration.

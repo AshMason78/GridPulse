@@ -41,6 +41,7 @@ from .const import (
     CONF_OFF_PEAK,
     CONF_SENSOR,
     CONF_SOC,
+    CONF_LIVE_SOC,
 )
 
 STRATEGY_ENTITY_FIELDS = {
@@ -50,6 +51,7 @@ STRATEGY_ENTITY_FIELDS = {
     CONF_FREE_CALENDAR: "calendar",
     CONF_MANUAL_CALENDAR: "calendar",
     CONF_SOC: "sensor",
+    CONF_LIVE_SOC: "sensor",
     CONF_AXLE_EXPORT: "binary_sensor",
     CONF_MANUAL_CHARGE: "input_boolean",
     CONF_CURRENT_STRATEGY: "sensor",

@@ -31,6 +31,7 @@ from .const import (
     CONF_OFFPEAK_END,
     CONF_OFFPEAK_START,
     CONF_SOC,
+    CONF_LIVE_SOC,
     CONF_SOLAR_REMAINING,
     CONF_SUPPLIER_DEVICE,
 )
@@ -82,6 +83,7 @@ class GridPulseChargePlanSensor(SensorEntity):
             "maximum_achievable_soc": 0.0,
             "event_policy": "free>axle>cheap>normal",
             "missing_sensors": [],
+            "linked_sources": {},
         }
         self._unsub_state = None
         self._unsub_timer = None
@@ -460,7 +462,11 @@ class GridPulseChargePlanSensor(SensorEntity):
         """Calculate target SOC, events, and 24-hour plan."""
         now = dt_util.as_local(now)
         end = now + timedelta(hours=24)
-        current_soc = self._float(self.config_entry.data.get(CONF_SOC), 50.0)
+        current_soc = self._float(
+            self.config_entry.data.get(CONF_LIVE_SOC)
+            or self.config_entry.data.get(CONF_SOC),
+            50.0,
+        )
         min_soc = self._float(
             self.config_entry.data.get(CONF_BATTERY_MIN_SOC),
             2.0,
@@ -781,6 +787,38 @@ class GridPulseChargePlanSensor(SensorEntity):
                 if not self.config_entry.data.get(key)
             ],
             "usage_entity": usage_entity,
+            "live_soc_entity": self.config_entry.data.get(CONF_LIVE_SOC, ""),
+            "linked_sources": {
+                "source_sensor": self.config_entry.data.get("sensor", ""),
+                "usage_recorder": usage_entity,
+                "live_soc": self.config_entry.data.get(CONF_LIVE_SOC, ""),
+                "battery_soc": self.config_entry.data.get(CONF_SOC, ""),
+                "battery_min_soc": self.config_entry.data.get(CONF_BATTERY_MIN_SOC, ""),
+                "battery_max_soc": self.config_entry.data.get(CONF_BATTERY_MAX_SOC, ""),
+                "battery_capacity": self.config_entry.data.get(CONF_BATTERY_CAPACITY, ""),
+                "solar_remaining": self.config_entry.data.get(CONF_SOLAR_REMAINING, ""),
+                "battery_charge_power": self.config_entry.data.get(CONF_BATTERY_CHARGE_POWER, ""),
+                "battery_charge_target": self.config_entry.data.get(CONF_BATTERY_CHARGE_TARGET, ""),
+                "charge_efficiency": self.config_entry.data.get(CONF_CHARGE_EFFICIENCY, ""),
+                "discharge_efficiency": self.config_entry.data.get(CONF_DISCHARGE_EFFICIENCY, ""),
+                "supplier_device": self.config_entry.data.get(CONF_SUPPLIER_DEVICE, ""),
+                "supplier_current_rate": self._supplier_current_rate or "",
+                "supplier_off_peak": self._supplier_off_peak or "",
+                "supplier_free_now": self._supplier_free_now or "",
+                "supplier_free_calendar": self._supplier_free_calendar or "",
+                "next_free_start": self._next_free_start or "",
+                "next_free_end": self._next_free_end or "",
+                "manual_calendar": self.config_entry.data.get(CONF_MANUAL_CALENDAR, ""),
+                "offpeak_calendar": self.config_entry.data.get(CONF_OFFPEAK_CALENDAR, ""),
+                "offpeak_start": self.config_entry.data.get(CONF_OFFPEAK_START, ""),
+                "offpeak_end": self.config_entry.data.get(CONF_OFFPEAK_END, ""),
+                "axle_device": self.config_entry.data.get(CONF_AXLE_DEVICE, ""),
+                "axle_in_progress": self._axle_in_progress or "",
+                "axle_event_start": self._axle_event_start or "",
+                "axle_event_end": self._axle_event_end or "",
+                "supplier_entities": self._supplier_entities,
+                "axle_entities": self._axle_entities,
+            },
         }
         self.async_write_ha_state()
 

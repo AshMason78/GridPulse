@@ -15,6 +15,7 @@ class GridPulsePlanCard extends HTMLElement {
       name: 'GridPulse Planned Day',
       show_event_list: true,
       usage_entity: null,
+      live_soc_entity: null,
       ...config,
     };
     this.render();
@@ -56,14 +57,30 @@ class GridPulsePlanCard extends HTMLElement {
     const usageHtml = usageState
       ? this._usageHtml(plan, usageState.attributes.history || [])
       : '';
-    const currentSoc = Number(attributes.current_soc);
+    const liveSocEntity = this._config.live_soc_entity
+      || attributes.live_soc_entity;
+    const liveSocState = liveSocEntity
+      ? this._hass.states[liveSocEntity]
+      : null;
+    const liveSoc = liveSocState
+      ? Number(liveSocState.state)
+      : Number(attributes.current_soc);
+    const liveSocValue = Number.isFinite(liveSoc) ? liveSoc : 0;
+    const currentSoc = liveSocValue;
     const targetSoc = Number(attributes.target_soc);
     const currentSocValue = Number.isFinite(currentSoc) ? currentSoc : 0;
     const targetSocValue = Number.isFinite(targetSoc) ? targetSoc : currentSocValue;
     // Start the SOC line at current SOC, then append each hour's end SOC.
+    const planCurrentSoc = Number(attributes.current_soc);
+    const liveDelta = Number.isFinite(planCurrentSoc)
+      ? liveSocValue - planCurrentSoc
+      : 0;
     const socValues = [
       currentSocValue,
-      ...plan.map((hour) => Number(hour.soc_end)),
+      ...plan.map((hour) => {
+        const value = Number(hour.soc_end);
+        return Number.isFinite(value) ? value + liveDelta : null;
+      }),
     ].filter(Number.isFinite);
     const socPoints = socValues.map((value, index) => {
       const x = socValues.length > 1
@@ -385,6 +402,9 @@ class GridPulsePlanCardEditor extends HTMLElement {
       </label>
       <label>Usage history sensor (optional)
         <input data-key="usage_entity" value="${this._escape(this._config.usage_entity || '')}">
+      </label>
+      <label>Live battery SOC sensor (optional)
+        <input data-key="live_soc_entity" value="${this._escape(this._config.live_soc_entity || '')}">
       </label>
       <label>Card name
         <input data-key="name" value="${this._escape(this._config.name || 'GridPulse Planned Day')}">

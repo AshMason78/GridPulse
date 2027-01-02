@@ -18,6 +18,7 @@
           "free_calendar": "Supplier free-electricity calendar",
           "manual_calendar": "Manual free-electricity calendar",
           "soc": "Battery state-of-charge sensor",
+          "live_soc": "Live battery state-of-charge sensor",
           "axle_export": "Axle export event binary sensor",
           "axle_device": "Axle Energy device",
           "supplier_device": "EDF/Octopus supplier device",

@@ -148,6 +148,8 @@ Add a separate manual card:
 ```yaml
 type: custom:grid-pulse-plan-card
 entity: sensor.gridpulse_charge_plan
+usage_entity: sensor.grid_pulse_energy_recorder
+live_soc_entity: sensor.sigen_plant_battery_state_of_charge
 name: GridPulse Planned Day
 show_event_list: true
 ```
@@ -161,6 +163,15 @@ The planned-day card shows:
 - Inferred discharge bars.
 - Free/Axle event bands.
 - Upcoming event table.
+
+`usage_entity` is optional. If omitted, the card uses the recorder entity
+stored by the charge-plan sensor. `live_soc_entity` is optional; when provided,
+the current live SOC replaces the plan's starting SOC and shifts future SOC
+values by the difference.
+
+The charge-plan sensor exposes `linked_sources`, listing the exact source
+sensor, supplier/Axle devices, auto-detected entities, battery SOC/capacity,
+solar, efficiency, and usage recorder entities used by the plan.
 
 The card responds to the dashboard column width. On a Sections dashboard,
 `full_width: true` sets the card to span all grid columns. In a Masonry
