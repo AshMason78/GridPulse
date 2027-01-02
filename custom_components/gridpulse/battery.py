@@ -41,6 +41,7 @@ from .const import (
 from .helpers import (
     dedupe,
     device_entries,
+    entity_id_for_unique_id,
     find_entity,
     float_state,
     get_state,
@@ -269,8 +270,8 @@ class GridPulseChargePlanSensor(SensorEntity):
 
     def _recorder_state(self):
         """Return the GridPulse recorder state."""
-        registry = er.async_get(self.hass)
-        entity_id = registry.async_get_entity_id(
+        entity_id = entity_id_for_unique_id(
+            self.hass,
             "sensor",
             "gridpulse",
             f"{self.config_entry.entry_id}_gridpulse_energy_recorder",

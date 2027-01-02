@@ -52,6 +52,17 @@ def device_entries(
     )
 
 
+def entity_id_for_unique_id(
+    hass: HomeAssistant,
+    domain: str,
+    platform: str,
+    unique_id: str,
+) -> str | None:
+    """Return the entity ID for a platform unique ID."""
+    registry = er.async_get(hass)
+    return registry.async_get_entity_id(domain, platform, unique_id)
+
+
 def find_entity(
     entries,
     patterns: tuple[str, ...],
