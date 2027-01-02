@@ -12,6 +12,8 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_AXLE_DEVICE,
     CONF_AXLE_EXPORT,
+    CONF_AXLE_EVENT_START,
+    CONF_AXLE_EVENT_END,
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_CHARGE_POWER,
     CONF_BATTERY_CHARGE_TARGET,
@@ -99,8 +101,8 @@ class GridPulseChargePlanSensor(SensorEntity):
         self._offpeak_start = config_entry.data.get(CONF_OFFPEAK_START)
         self._offpeak_end = config_entry.data.get(CONF_OFFPEAK_END)
         self._axle_in_progress = config_entry.data.get(CONF_AXLE_EXPORT)
-        self._axle_event_start = None
-        self._axle_event_end = None
+        self._axle_event_start = config_entry.data.get(CONF_AXLE_EVENT_START)
+        self._axle_event_end = config_entry.data.get(CONF_AXLE_EVENT_END)
         self._discover_device_entities()
 
     def _discover_device_entities(self) -> None:
@@ -117,7 +119,12 @@ class GridPulseChargePlanSensor(SensorEntity):
                 self._supplier_free_now
                 or find_entity(
                     entries,
-                    ("free_electricity_now", "free_now", "free now"),
+                    (
+                        "free_electricity_now",
+                        "free_electricity",
+                        "free_now",
+                        "free now",
+                    ),
                     "binary_sensor",
                 )
             )
@@ -174,12 +181,12 @@ class GridPulseChargePlanSensor(SensorEntity):
                     "binary_sensor",
                 )
             )
-            self._axle_event_start = find_entity(
+            self._axle_event_start = self._axle_event_start or find_entity(
                 entries,
                 ("event_start", "event start"),
                 "sensor",
             )
-            self._axle_event_end = find_entity(
+            self._axle_event_end = self._axle_event_end or find_entity(
                 entries,
                 ("event_end", "event end"),
                 "sensor",
@@ -569,19 +576,29 @@ class GridPulseChargePlanSensor(SensorEntity):
             or self._float(self._supplier_current_rate, 99.0) <= 0
         )
         current_axle = self._state(self._axle_in_progress) == "on"
+        active_free_event = next(
+            (
+                event
+                for event in upcoming_events
+                if event.get("type") == "free"
+                and self._datetime(event["start"]) <= now
+                and self._datetime(event["end"]) > now
+            ),
+            None,
+        )
+        active_axle_event = next(
+            (
+                event
+                for event in upcoming_events
+                if event.get("type") == "axle"
+                and self._datetime(event["start"]) <= now
+                and self._datetime(event["end"]) > now
+            ),
+            None,
+        )
         current_offpeak = self._state(self._supplier_off_peak) == "on"
-        current_free = current_free or any(
-            event.get("type") == "free"
-            and self._datetime(event["start"]) <= now
-            and self._datetime(event["end"]) > now
-            for event in upcoming_events
-        )
-        current_axle = current_axle or any(
-            event.get("type") == "axle"
-            and self._datetime(event["start"]) <= now
-            and self._datetime(event["end"]) > now
-            for event in upcoming_events
-        )
+        current_free = current_free or active_free_event is not None
+        current_axle = current_axle or active_axle_event is not None
         current_offpeak = current_offpeak or any(
             event.get("type") in ("offpeak", "cheap")
             and self._datetime(event["start"]) <= now
@@ -648,7 +665,7 @@ class GridPulseChargePlanSensor(SensorEntity):
             ),
         )
 
-        next_free_event = next(
+        next_free_event = active_free_event or next(
             (
                 event
                 for event in upcoming_events
@@ -659,10 +676,9 @@ class GridPulseChargePlanSensor(SensorEntity):
         )
         if current_free or next_free_event:
             free_start = now
-            if current_free and (
-                not next_free_event
-                or self._datetime(next_free_event["start"]) > now
-            ):
+            if active_free_event:
+                free_end = self._datetime(active_free_event["end"])
+            elif current_free and not next_free_event:
                 free_end = now + timedelta(minutes=SIMULATION_MINUTES)
             elif current_free:
                 free_end = self._datetime(next_free_event["end"])
@@ -786,6 +802,12 @@ class GridPulseChargePlanSensor(SensorEntity):
                 )
                 if not self.config_entry.data.get(key)
             ],
+            "active_event_duration_unknown": (
+                (current_free and not active_free_event)
+                or (current_axle and not active_axle_event)
+            ),
+            "active_free_event": active_free_event,
+            "active_axle_event": active_axle_event,
             "usage_entity": usage_entity,
             "live_soc_entity": self.config_entry.data.get(CONF_LIVE_SOC, ""),
             "linked_sources": {

@@ -36,7 +36,42 @@ async def test_config_flow(hass):
         {CONF_SENSOR: "sensor.energy"},
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "strategy"
+    assert result["step_id"] == "supplier"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "supplier_review"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "axle"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "axle_review"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "battery"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "battery_review"
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],

@@ -75,7 +75,12 @@ class GridPulseStrategySensor(SensorEntity):
                 self._supplier_free_now_entity
                 or find_entity(
                     entries,
-                    ("free_electricity_now", "free_now", "free now"),
+                    (
+                        "free_electricity_now",
+                        "free_electricity",
+                        "free_now",
+                        "free now",
+                    ),
                     "binary_sensor",
                 )
             )

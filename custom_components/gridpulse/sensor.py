@@ -140,7 +140,12 @@ class GridPulseSensor(SensorEntity):
                 self._supplier_free_now_entity
                 or find_entity(
                     entries,
-                    ("free_electricity_now", "free_now", "free now"),
+                    (
+                        "free_electricity_now",
+                        "free_electricity",
+                        "free_now",
+                        "free now",
+                    ),
                     "binary_sensor",
                 )
             )
@@ -260,6 +265,28 @@ class GridPulseSensor(SensorEntity):
             interval_end,
         ):
             return "excluded_free_event"
+
+        calendar_ids = [
+            self._supplier_free_calendar_entity,
+            self.config_entry.data.get(CONF_MANUAL_CALENDAR),
+        ]
+        calendar_ids = [entity_id for entity_id in calendar_ids if entity_id]
+        if calendar_ids:
+            response = await self.hass.services.async_call(
+                "calendar",
+                "get_events",
+                {
+                    "entity_id": calendar_ids,
+                    "start_date_time": interval_start.isoformat(),
+                    "end_date_time": interval_end.isoformat(),
+                },
+                blocking=True,
+                return_response=True,
+            )
+            if isinstance(response, dict):
+                for calendar_data in response.values():
+                    if isinstance(calendar_data, dict) and calendar_data.get("events"):
+                        return "excluded_free_event"
 
         calendar_ids = [
             self._supplier_free_calendar_entity,
