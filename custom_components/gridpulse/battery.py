@@ -513,6 +513,7 @@ class GridPulseChargePlanSensor(SensorEntity):
 
         recorder = self._recorder_state()
         profile = recorder.attributes.get("profile", {}) if recorder else {}
+        usage_entity = recorder.entity_id if recorder else ""
         predicted_load = []
         for segment in range(96):
             timestamp = now.replace(
@@ -779,6 +780,7 @@ class GridPulseChargePlanSensor(SensorEntity):
                 )
                 if not self.config_entry.data.get(key)
             ],
+            "usage_entity": usage_entity,
         }
         self.async_write_ha_state()
 
