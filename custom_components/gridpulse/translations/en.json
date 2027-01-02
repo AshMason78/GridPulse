@@ -16,7 +16,6 @@
           "off_peak": "Supplier off-peak binary sensor",
           "free_now": "Supplier free-now binary sensor",
           "free_calendar": "Supplier free-electricity calendar",
-          "manual_calendar": "Manual free-electricity calendar",
           "supplier_device": "EDF/Octopus supplier device",
           "next_free_start": "Next free-event start sensor",
           "next_free_end": "Next free-event end sensor"
@@ -32,7 +31,6 @@
           "off_peak": "Supplier off-peak binary sensor",
           "free_now": "Supplier free-now binary sensor",
           "free_calendar": "Supplier free-electricity calendar",
-          "manual_calendar": "Manual free-electricity calendar",
           "next_free_start": "Next free-event start sensor",
           "next_free_end": "Next free-event end sensor"
           ,"axle_event_start": "Axle event start sensor"
@@ -108,6 +106,49 @@
     },
     "abort": {
       "already_configured": "GridPulse is already configured for this sensor."
+    }
+  },
+  "options": {
+    "step": {
+      "supplier": {
+        "title": "Review supplier entities",
+        "description": "Change any EDF/Octopus supplier entity used by GridPulse.",
+        "data": {
+          "current_rate": "Supplier current rate sensor",
+          "off_peak": "Supplier off-peak binary sensor",
+          "free_now": "Supplier free-now binary sensor",
+          "free_calendar": "Supplier free-electricity calendar",
+          "next_free_start": "Next free-event start sensor",
+          "next_free_end": "Next free-event end sensor"
+        }
+      },
+      "axle": {
+        "title": "Review Axle entities",
+        "description": "Change any Axle Event in progress/start/end entity.",
+        "data": {
+          "axle_export": "Axle export event binary sensor",
+          "axle_event_start": "Axle event start sensor",
+          "axle_event_end": "Axle event end sensor"
+        }
+      },
+      "battery": {
+        "title": "Review battery entities",
+        "description": "Change any battery, solar, efficiency, or live SOC entity.",
+        "data": {
+          "soc": "Battery state-of-charge sensor",
+          "live_soc": "Live battery state-of-charge sensor",
+          "battery_min_soc": "Minimum battery SOC sensor",
+          "battery_max_soc": "Maximum battery SOC sensor",
+          "battery_capacity": "Battery capacity sensor",
+          "solar_remaining": "Remaining solar forecast sensor",
+          "battery_charge_power": "Battery charge power sensor",
+          "battery_charge_target": "Battery charge target sensor",
+          "charge_efficiency": "Charge efficiency sensor",
+          "discharge_efficiency": "Discharge efficiency sensor",
+          "manual_charge": "Manual cheap-rate input_boolean",
+          "current_strategy": "Current strategy sensor"
+        }
+      }
     }
   }
 }

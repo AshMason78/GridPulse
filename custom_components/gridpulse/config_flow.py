@@ -41,7 +41,6 @@ from .const import (
     CONF_CURRENT_STRATEGY,
     CONF_FREE_CALENDAR,
     CONF_FREE_NOW,
-    CONF_MANUAL_CALENDAR,
     CONF_MANUAL_CHARGE,
     CONF_OFF_PEAK,
     CONF_OFFPEAK_CALENDAR,
@@ -58,7 +57,6 @@ SUPPLIER_ENTITY_FIELDS = {
     CONF_OFF_PEAK: "binary_sensor",
     CONF_FREE_NOW: "binary_sensor",
     CONF_FREE_CALENDAR: "calendar",
-    CONF_MANUAL_CALENDAR: "calendar",
 }
 
 AXLE_ENTITY_FIELDS = {
@@ -372,3 +370,69 @@ class GridPulseConfigFlow(config_entries.ConfigFlow, domain="gridpulse"):
                 self._battery_defaults,
             ),
         )
+
+
+class GridPulseOptionsFlow(config_entries.OptionsFlow):
+    """Allow reconfiguration of all linked supplier/Axle/battery entities."""
+
+    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+        self.config_entry = config_entry
+        self._strategy_data = dict(config_entry.data)
+        self._supplier_defaults = {}
+        self._axle_defaults = {}
+        self._battery_defaults = {}
+
+    async def async_step_init(self, user_input=None):
+        """Start options flow with supplier review."""
+        return await self.async_step_supplier()
+
+    async def async_step_supplier(self, user_input=None):
+        """Review/edit all supplier entities."""
+        if user_input is not None:
+            self._strategy_data.update(user_input)
+            return await self.async_step_axle()
+        return self.async_show_form(
+            step_id="supplier",
+            data_schema=_entity_schema(
+                SUPPLIER_ENTITY_FIELDS,
+                self.config_entry.data,
+            ),
+        )
+
+    async def async_step_axle(self, user_input=None):
+        """Review/edit all Axle entities."""
+        if user_input is not None:
+            self._strategy_data.update(user_input)
+            return await self.async_step_battery()
+        return self.async_show_form(
+            step_id="axle",
+            data_schema=_entity_schema(
+                AXLE_ENTITY_FIELDS,
+                self.config_entry.data,
+            ),
+        )
+
+    async def async_step_battery(self, user_input=None):
+        """Review/edit all battery entities."""
+        if user_input is not None:
+            self._strategy_data.update(user_input)
+            self.hass.config_entries.async_update_entry(
+                self.config_entry,
+                data=self._strategy_data,
+            )
+            await self.hass.config_entries.async_reload(self.config_entry.entry_id)
+            return self.async_create_entry(title="", data={})
+        return self.async_show_form(
+            step_id="battery",
+            data_schema=_entity_schema(
+                BATTERY_ENTITY_FIELDS,
+                self.config_entry.data,
+            ),
+        )
+
+
+async def async_get_options_flow(
+    config_entry: config_entries.ConfigEntry,
+) -> GridPulseOptionsFlow:
+    """Return the GridPulse options flow."""
+    return GridPulseOptionsFlow(config_entry)

@@ -10,7 +10,6 @@ from .const import (
     CONF_CURRENT_STRATEGY,
     CONF_FREE_CALENDAR,
     CONF_FREE_NOW,
-    CONF_MANUAL_CALENDAR,
     CONF_MANUAL_CHARGE,
     CONF_OFF_PEAK,
     CONF_SOC,
@@ -126,7 +125,6 @@ class GridPulseStrategySensor(SensorEntity):
             config_entry.data.get(CONF_OFF_PEAK),
             config_entry.data.get(CONF_FREE_NOW),
             config_entry.data.get(CONF_FREE_CALENDAR),
-            config_entry.data.get(CONF_MANUAL_CALENDAR),
             config_entry.data.get(CONF_SOC),
             config_entry.data.get(CONF_AXLE_EXPORT),
             config_entry.data.get(CONF_MANUAL_CHARGE),
@@ -214,13 +212,11 @@ class GridPulseStrategySensor(SensorEntity):
             CONF_FREE_CALENDAR,
             self._supplier_free_calendar_entity,
         )
-        raw_manual_calendar = self._on(CONF_MANUAL_CALENDAR)
         off_peak = raw_off_peak
         free_session = (
             current_rate <= 0
             or raw_free_now
             or raw_free_calendar
-            or raw_manual_calendar
         )
 
         try:

@@ -25,7 +25,6 @@ from .const import (
     CONF_DISCHARGE_EFFICIENCY,
     CONF_FREE_CALENDAR,
     CONF_FREE_NOW,
-    CONF_MANUAL_CALENDAR,
     CONF_NEXT_FREE_END,
     CONF_NEXT_FREE_START,
     CONF_OFF_PEAK,
@@ -232,7 +231,6 @@ class GridPulseChargePlanSensor(SensorEntity):
             self.config_entry.data.get(CONF_BATTERY_CHARGE_TARGET),
             self.config_entry.data.get(CONF_CHARGE_EFFICIENCY),
             self.config_entry.data.get(CONF_DISCHARGE_EFFICIENCY),
-            self.config_entry.data.get(CONF_MANUAL_CALENDAR),
             self.config_entry.data.get(CONF_CURRENT_STRATEGY),
             *self._supplier_entities,
             *self._axle_entities,
@@ -297,7 +295,6 @@ class GridPulseChargePlanSensor(SensorEntity):
         calendar_ids = dedupe(
             [
                 self._supplier_free_calendar,
-                self.config_entry.data.get(CONF_MANUAL_CALENDAR),
                 self._offpeak_calendar,
             ]
         )
@@ -572,7 +569,6 @@ class GridPulseChargePlanSensor(SensorEntity):
         current_free = (
             self._state(self._supplier_free_now) == "on"
             or self._state(self._supplier_free_calendar) == "on"
-            or self._state(self.config_entry.data.get(CONF_MANUAL_CALENDAR)) == "on"
             or self._float(self._supplier_current_rate, 99.0) <= 0
         )
         current_axle = self._state(self._axle_in_progress) == "on"
@@ -830,7 +826,6 @@ class GridPulseChargePlanSensor(SensorEntity):
                 "supplier_free_calendar": self._supplier_free_calendar or "",
                 "next_free_start": self._next_free_start or "",
                 "next_free_end": self._next_free_end or "",
-                "manual_calendar": self.config_entry.data.get(CONF_MANUAL_CALENDAR, ""),
                 "offpeak_calendar": self.config_entry.data.get(CONF_OFFPEAK_CALENDAR, ""),
                 "offpeak_start": self.config_entry.data.get(CONF_OFFPEAK_START, ""),
                 "offpeak_end": self.config_entry.data.get(CONF_OFFPEAK_END, ""),

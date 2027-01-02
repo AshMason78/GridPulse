@@ -29,7 +29,6 @@ from .const import (
     CONF_CURRENT_RATE,
     CONF_FREE_CALENDAR,
     CONF_FREE_NOW,
-    CONF_MANUAL_CALENDAR,
     CONF_NEXT_FREE_START,
     CONF_NEXT_FREE_END,
     CONF_SENSOR,
@@ -242,7 +241,6 @@ class GridPulseSensor(SensorEntity):
         free_entities = [
             self._supplier_free_now_entity,
             self._supplier_free_calendar_entity,
-            self.config_entry.data.get(CONF_MANUAL_CALENDAR),
         ]
         if any(
             entity_id and self._entity_state(entity_id) == "on"
@@ -268,7 +266,6 @@ class GridPulseSensor(SensorEntity):
 
         calendar_ids = [
             self._supplier_free_calendar_entity,
-            self.config_entry.data.get(CONF_MANUAL_CALENDAR),
         ]
         calendar_ids = [entity_id for entity_id in calendar_ids if entity_id]
         if calendar_ids:
@@ -290,7 +287,6 @@ class GridPulseSensor(SensorEntity):
 
         calendar_ids = [
             self._supplier_free_calendar_entity,
-            self.config_entry.data.get(CONF_MANUAL_CALENDAR),
         ]
         calendar_ids = [entity_id for entity_id in calendar_ids if entity_id]
         if calendar_ids:
