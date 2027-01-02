@@ -72,7 +72,7 @@ def _is_valid_energy_sensor(hass: HomeAssistant, entity_id: str) -> bool:
 class GridPulseConfigFlow(config_entries.ConfigFlow, domain="gridpulse"):
     """Handle a config flow for GridPulse."""
 
-    VERSION = 1
+    VERSION = 2
 
     async def async_step_user(self, user_input=None):
         """Handle the initial step."""
