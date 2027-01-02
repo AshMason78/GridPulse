@@ -23,12 +23,31 @@
           "supplier_device": "EDF/Octopus supplier device",
           "manual_charge": "Manual cheap-rate input_boolean",
           "current_strategy": "Current strategy sensor"
+          ,"battery_min_soc": "Minimum battery SOC sensor"
+          ,"battery_max_soc": "Maximum battery SOC sensor"
+          ,"battery_capacity": "Battery capacity sensor"
+          ,"solar_remaining": "Remaining solar forecast sensor"
+          ,"battery_charge_power": "Battery charge power sensor"
+          ,"battery_charge_target": "Battery charge target sensor"
+          ,"next_free_start": "Next free-event start sensor"
+          ,"next_free_end": "Next free-event end sensor"
+          ,"direct_control_enabled": "Enable direct battery control"
+          ,"direct_control_acknowledged": "I understand direct control may affect battery behavior"
+          ,"control_mode": "Direct battery control mode"
+          ,"target_soc_entity": "Target SOC number entity"
+          ,"charge_enable_entity": "Charge enable switch entity"
+          ,"charge_power_entity": "Charge power number entity"
+          ,"charge_mode_entity": "Charge mode select entity"
+          ,"charge_mode_option": "Charge mode option"
+          ,"normal_mode_option": "Normal mode option"
         }
       }
     },
     "error": {
       "sensor_unavailable": "The selected sensor is unavailable.",
-      "invalid_sensor": "The selected sensor must be a cumulative kWh energy sensor with a total-increasing state class."
+      "invalid_sensor": "The selected sensor must be a cumulative kWh energy sensor with a total-increasing state class.",
+      "direct_control_acknowledgement_required": "Acknowledge the direct battery control warning before enabling it.",
+      "direct_control_entities_required": "Direct battery control requires a target SOC number and charge enable switch."
     },
     "abort": {
       "already_configured": "GridPulse is already configured for this sensor."

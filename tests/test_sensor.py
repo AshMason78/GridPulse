@@ -18,6 +18,7 @@ from custom_components.gridpulse.sensor import (
     GridPulseSensor,
     GridPulseStrategySensor,
 )
+from custom_components.gridpulse.battery import GridPulseChargePlanSensor
 
 
 ENERGY_ATTRIBUTES = {
@@ -74,6 +75,30 @@ async def test_hourly_update_records_raw_history(hass):
     assert record["interval_kwh"] == 1.0
     assert record["bucket"] == "mon_00"
     assert record["status"] == "recorded"
+
+
+async def test_hourly_update_excludes_free_event(hass):
+    hass.states.async_set("sensor.energy", "11", ENERGY_ATTRIBUTES)
+    hass.states.async_set("binary_sensor.free_now", "on")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_SENSOR: "sensor.energy",
+            "free_now": "binary_sensor.free_now",
+        },
+        unique_id="sensor.energy",
+    )
+    entry.add_to_hass(hass)
+    sensor = GridPulseSensor(hass, entry)
+    sensor._async_save_profile = AsyncMock()
+    sensor.async_write_ha_state = Mock()
+    sensor._attributes["last_energy_kwh"] = 10.0
+
+    await sensor._async_hourly_update(datetime(2026, 1, 5, 1, 5))
+
+    assert sensor._attributes["profile"] == {}
+    assert sensor._attributes["sample_counts"] == {}
+    assert sensor._attributes["history"][0]["status"] == "excluded_free_event"
 
 
 async def test_prediction_uses_kwh_hour_as_kw(hass):
@@ -232,3 +257,37 @@ async def test_strategy_sensor_detects_supplier_device_entities(hass):
         "current_rate"
     )
     assert sensor._attributes["supplier_off_peak_entity"].endswith("off_peak")
+
+
+async def test_charge_plan_sensor_creates_24_hour_plan(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_SENSOR: "sensor.energy",
+            "soc": "sensor.soc",
+            "battery_min_soc": "sensor.min_soc",
+            "battery_max_soc": "sensor.max_soc",
+            "battery_capacity": "sensor.capacity",
+            "solar_remaining": "sensor.solar",
+            "battery_charge_power": "sensor.charge_power",
+            "battery_charge_target": "sensor.charge_target",
+        },
+        unique_id="sensor.energy",
+    )
+    entry.add_to_hass(hass)
+    hass.states.async_set("sensor.soc", "50")
+    hass.states.async_set("sensor.min_soc", "2")
+    hass.states.async_set("sensor.max_soc", "100")
+    hass.states.async_set("sensor.capacity", "16")
+    hass.states.async_set("sensor.solar", "4")
+    hass.states.async_set("sensor.charge_power", "3")
+    hass.states.async_set("sensor.charge_target", "100")
+    sensor = GridPulseChargePlanSensor(hass, entry)
+    sensor._recorder_state = Mock(return_value=None)
+    sensor.async_write_ha_state = Mock()
+
+    await sensor._async_update_plan(datetime(2027, 1, 2, 14, 0))
+
+    assert sensor._attr_native_value == 50
+    assert len(sensor._attributes["hourly_plan"]) == 24
+    assert sensor._attributes["status"] == "no_profile"

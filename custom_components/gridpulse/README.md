@@ -12,10 +12,14 @@ A custom Home Assistant component for monitoring and recording energy usage.
 - GridPulse records hourly usage and predicts the current power draw.
 - Select a weekday in the custom card to view its 24-hour typical-day forecast.
 - A full day is ready after each hour has at least three weekly samples.
+- Axle/free/current-rate events exclude abnormal hourly readings from the profile.
 - Each config entry creates a `GridPulse Energy Strategy` sensor.
 - The config flow links individual supplier, battery, Axle, and manual-rate entities.
 - Selecting an Axle Energy device links every entity assigned to that device.
 - Selecting an EDF/Octopus supplier device links every entity assigned to that device.
+- Each config entry creates a `GridPulse Charge Plan` sensor.
+- The charge plan is event-aware and exposes a 24-hour target/charge plan.
+- Direct battery control is optional, acknowledged, and selectable by mode.
 
 ## Lovelace card
 
@@ -30,6 +34,7 @@ show_profile: true
 show_source: true
 show_history: true
 full_width: false
+charge_plan: sensor.gridpulse_charge_plan
 ```
 
 Use `custom:grid-pulse-card-v2` when an older GridPulse card resource has already
@@ -40,6 +45,9 @@ defined `custom:grid-pulse-card`.
 
 The selected weekday's 24-hour forecast is also compared against the latest
 actual selected weekday found in raw history.
+
+When `charge_plan` is configured, the card displays target SOC, upcoming
+events, expected load, charge required, and the 24-hour charge plan.
 
 The card responds to the dashboard column width. `full_width: true` spans all
 columns on a Sections dashboard. Masonry dashboards cannot span a card across

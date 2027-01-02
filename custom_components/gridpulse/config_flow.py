@@ -19,6 +19,23 @@ from .const import (
     CONF_AXLE_EXPORT,
     CONF_AXLE_DEVICE,
     CONF_SUPPLIER_DEVICE,
+    CONF_BATTERY_MIN_SOC,
+    CONF_BATTERY_MAX_SOC,
+    CONF_BATTERY_CAPACITY,
+    CONF_SOLAR_REMAINING,
+    CONF_BATTERY_CHARGE_POWER,
+    CONF_BATTERY_CHARGE_TARGET,
+    CONF_NEXT_FREE_START,
+    CONF_NEXT_FREE_END,
+    CONF_DIRECT_CONTROL_ENABLED,
+    CONF_DIRECT_CONTROL_ACKNOWLEDGED,
+    CONF_CONTROL_MODE,
+    CONF_TARGET_SOC_ENTITY,
+    CONF_CHARGE_ENABLE_ENTITY,
+    CONF_CHARGE_POWER_ENTITY,
+    CONF_CHARGE_MODE_ENTITY,
+    CONF_CHARGE_MODE_OPTION,
+    CONF_NORMAL_MODE_OPTION,
     CONF_CURRENT_RATE,
     CONF_CURRENT_STRATEGY,
     CONF_FREE_CALENDAR,
@@ -94,11 +111,26 @@ class GridPulseConfigFlow(config_entries.ConfigFlow, domain="gridpulse"):
 
     async def async_step_strategy(self, user_input=None):
         """Configure optional raw entities used by GridPulse Energy Strategy."""
+        errors = {}
         if user_input is not None:
-            return self.async_create_entry(
-                title=f"GridPulse ({self._source_sensor})",
-                data={CONF_SENSOR: self._source_sensor, **user_input},
+            direct_enabled = user_input.get(CONF_DIRECT_CONTROL_ENABLED, False)
+            acknowledged = user_input.get(
+                CONF_DIRECT_CONTROL_ACKNOWLEDGED,
+                False,
             )
+            control_mode = user_input.get(CONF_CONTROL_MODE, "schedule_only")
+            if direct_enabled and control_mode != "schedule_only" and not acknowledged:
+                errors["base"] = "direct_control_acknowledgement_required"
+            elif direct_enabled and control_mode != "schedule_only" and (
+                not user_input.get(CONF_TARGET_SOC_ENTITY)
+                or not user_input.get(CONF_CHARGE_ENABLE_ENTITY)
+            ):
+                errors["base"] = "direct_control_entities_required"
+            else:
+                return self.async_create_entry(
+                    title=f"GridPulse ({self._source_sensor})",
+                    data={CONF_SENSOR: self._source_sensor, **user_input},
+                )
 
         return self.async_show_form(
             step_id="strategy",
@@ -141,6 +173,58 @@ class GridPulseConfigFlow(config_entries.ConfigFlow, domain="gridpulse"):
                     vol.Optional(CONF_CURRENT_STRATEGY): selector.EntitySelector(
                         EntitySelectorConfig(domain="sensor")
                     ),
+                    vol.Optional(CONF_BATTERY_MIN_SOC): selector.EntitySelector(
+                        EntitySelectorConfig(domain="sensor")
+                    ),
+                    vol.Optional(CONF_BATTERY_MAX_SOC): selector.EntitySelector(
+                        EntitySelectorConfig(domain="sensor")
+                    ),
+                    vol.Optional(CONF_BATTERY_CAPACITY): selector.EntitySelector(
+                        EntitySelectorConfig(domain="sensor")
+                    ),
+                    vol.Optional(CONF_SOLAR_REMAINING): selector.EntitySelector(
+                        EntitySelectorConfig(domain="sensor")
+                    ),
+                    vol.Optional(CONF_BATTERY_CHARGE_POWER): selector.EntitySelector(
+                        EntitySelectorConfig(domain=["sensor", "number"])
+                    ),
+                    vol.Optional(CONF_BATTERY_CHARGE_TARGET): selector.EntitySelector(
+                        EntitySelectorConfig(domain=["sensor", "number"])
+                    ),
+                    vol.Optional(CONF_NEXT_FREE_START): selector.EntitySelector(
+                        EntitySelectorConfig(domain="sensor")
+                    ),
+                    vol.Optional(CONF_NEXT_FREE_END): selector.EntitySelector(
+                        EntitySelectorConfig(domain="sensor")
+                    ),
+                    vol.Optional(CONF_DIRECT_CONTROL_ENABLED, default=False): bool,
+                    vol.Optional(
+                        CONF_DIRECT_CONTROL_ACKNOWLEDGED,
+                        default=False,
+                    ): bool,
+                    vol.Optional(CONF_CONTROL_MODE, default="schedule_only"): vol.In(
+                        [
+                            "schedule_only",
+                            "ems_events",
+                            "full_ems",
+                            "schedule_and_ems",
+                        ]
+                    ),
+                    vol.Optional(CONF_TARGET_SOC_ENTITY): selector.EntitySelector(
+                        EntitySelectorConfig(domain="number")
+                    ),
+                    vol.Optional(CONF_CHARGE_ENABLE_ENTITY): selector.EntitySelector(
+                        EntitySelectorConfig(domain="switch")
+                    ),
+                    vol.Optional(CONF_CHARGE_POWER_ENTITY): selector.EntitySelector(
+                        EntitySelectorConfig(domain="number")
+                    ),
+                    vol.Optional(CONF_CHARGE_MODE_ENTITY): selector.EntitySelector(
+                        EntitySelectorConfig(domain="select")
+                    ),
+                    vol.Optional(CONF_CHARGE_MODE_OPTION): str,
+                    vol.Optional(CONF_NORMAL_MODE_OPTION): str,
                 }
             ),
+            errors=errors,
         )

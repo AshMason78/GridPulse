@@ -15,6 +15,19 @@ Copy `custom_components/gridpulse` into your Home Assistant `custom_components` 
 
 The integration records one hourly usage value per weekday/hour, persists the profile, and exposes a power sensor with a predicted kW value.
 
+## Abnormal event exclusion
+
+Hourly readings are excluded from the learned profile when:
+
+- An Axle Event in progress entity is on.
+- A selected supplier free-now binary sensor is on.
+- A selected supplier free-electricity calendar is on.
+- A manually selected free-electricity calendar is on.
+- The selected supplier current-rate sensor is 0 or below.
+
+Excluded readings remain in raw hourly history with an `excluded_*` status, but
+they do not update the weekday/hour profile or sample counts.
+
 ## GridPulse Energy Strategy sensor
 
 Each config entry also creates `sensor.gridpulse_energy_strategy`. The strategy
@@ -41,6 +54,51 @@ The strategy sensor attributes expose the resolved off-peak/free/SOC/Axle/manual
 flags, all selected Axle/supplier device entities, detected supplier entities,
 the detected Event in progress entity, and the selected source.
 
+## GridPulse Charge Plan sensor
+
+Each config entry also creates `sensor.gridpulse_charge_plan`. It reads generic
+battery SOC/capacity/min/max/solar/charge-power/charge-target sensors and
+creates:
+
+- A target SOC for the next charge window.
+- A 24-hour predicted load/charge/SOC plan.
+- Upcoming supplier free events from calendars and next-event sensors.
+- Upcoming Axle events from the selected Axle device.
+- Multiple events per day from calendar `get_events`.
+
+The sensor does not control the battery. It exposes the plan as attributes for
+external automations or future charging updates.
+
+## Processing flow
+
+1. The config flow selects the cumulative kWh source sensor.
+2. The recorder reads the source hourly and calculates the previous interval kWh.
+3. Axle/free/current-rate events exclude abnormal intervals from the profile.
+4. Normal intervals update weekday/hour rolling values and sample counts.
+5. Three weekly samples make one hour forecastable.
+6. Twenty-four forecastable hours make a complete typical-day forecast.
+7. The charge plan reads the profile, battery sensors, solar forecast, supplier
+   device entities, Axle device entities, and calendar events.
+8. It merges all upcoming events, calculates target SOC, and builds a 24-hour
+   load/charge/SOC plan.
+9. Direct control is optional and only applies the selected control mode after
+   acknowledgment and required entity validation.
+
+## Direct battery control
+
+Direct control is optional and disabled by default. The config flow requires
+acknowledgment and a target SOC number plus charge enable switch.
+
+Selectable modes:
+
+- `schedule_only`: no direct control.
+- `ems_events`: control during free/Axle events.
+- `full_ems`: control continuously.
+- `schedule_and_ems`: existing schedule remains, with event-only EMS control.
+
+Generic target SOC, charge enable, charge power, and charge mode entities are
+supported. Direct control uses Home Assistant number/switch/select services.
+
 ## Lovelace card
 
 Add a manual card:
@@ -54,6 +112,7 @@ show_profile: true
 show_source: true
 show_history: true
 full_width: false
+charge_plan: sensor.gridpulse_charge_plan
 ```
 
 The card is not automatically added to a dashboard. Replace the entity IDs with
@@ -66,6 +125,9 @@ hourly records in Home Assistant storage.
 The card also compares the selected weekday's 24-hour predicted forecast with
 the latest actual selected weekday found in raw history. Missing actual hours
 are shown as unavailable.
+
+When `charge_plan` is configured, the card displays the target SOC, upcoming
+free/Axle events, expected load, charge required, and 24-hour hourly charge plan.
 
 The card responds to the dashboard column width. On a Sections dashboard,
 `full_width: true` sets the card to span all grid columns. In a Masonry

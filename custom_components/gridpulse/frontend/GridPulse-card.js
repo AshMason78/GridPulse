@@ -16,6 +16,7 @@ class GridPulseCard extends HTMLElement {
       show_profile: true,
       show_source: true,
       show_history: true,
+      charge_plan: null,
       full_width: false,
       day: null,
       ...config,
@@ -61,6 +62,9 @@ class GridPulseCard extends HTMLElement {
     const profile = state.attributes.profile || {};
     const dayForecasts = state.attributes.day_forecasts || {};
     const history = state.attributes.history || [];
+    const chargePlan = this._config.charge_plan
+      ? this._hass.states[this._config.charge_plan]
+      : null;
     // Source is optional; the card can display prediction/history without it.
     const source = this._config.source
       ? this._hass.states[this._config.source]
@@ -80,6 +84,9 @@ class GridPulseCard extends HTMLElement {
     const historyHtml = this._config.show_history
       ? this._historyHtml(history)
       : '';
+    const chargePlanHtml = chargePlan
+      ? this._chargePlanHtml(chargePlan.attributes || {})
+      : '';
 
     this.shadowRoot.innerHTML = this._styles(`
       <ha-card>
@@ -95,6 +102,7 @@ class GridPulseCard extends HTMLElement {
         </div>
         ${sourceHtml}
         ${profileHtml}
+        ${chargePlanHtml}
         ${historyHtml}
       </ha-card>
     `);
@@ -289,6 +297,57 @@ class GridPulseCard extends HTMLElement {
     `;
   }
 
+  _chargePlanHtml(attributes) {
+    // Upcoming events are already sorted and include multiple calendar events.
+    const events = attributes.upcoming_events || [];
+    // One row per hour contains predicted load, events, charge, and SOC end.
+    const plan = attributes.hourly_plan || [];
+    const eventRows = events.map((event) => `
+      <tr>
+        <td>${this._escape(event.start || '')}</td>
+        <td>${this._escape(event.end || '')}</td>
+        <td>${this._escape(event.title || '')}</td>
+        <td>${this._escape(event.source || '')}</td>
+      </tr>
+    `).join('');
+    const planRows = plan.map((hour) => `
+      <tr>
+        <td>${this._escape(hour.timestamp || '')}</td>
+        <td>${this._escape(hour.load_kwh ?? '')}</td>
+        <td>${hour.free_event ? 'Yes' : ''}</td>
+        <td>${hour.axle_event ? 'Yes' : ''}</td>
+        <td>${this._escape(hour.charge_kwh ?? '')}</td>
+        <td>${this._escape(hour.soc_end ?? '')}</td>
+      </tr>
+    `).join('');
+
+    return `
+      <div class="charge-plan">
+        <div class="charge-plan-title">
+          Battery charge plan
+          <span>Target SOC ${this._escape(attributes.target_soc ?? '')}%</span>
+        </div>
+        <div class="charge-summary">
+          <span>Next charge window: ${this._escape(attributes.next_charge_window || 'Not set')}</span>
+          <span>Expected load: ${this._escape(attributes.expected_load_kwh ?? '')} kWh</span>
+          <span>Charge required: ${this._escape(attributes.charge_required_kwh ?? '')} kWh</span>
+        </div>
+        <div class="history-table-wrap">
+          <table>
+            <thead><tr><th>Event start</th><th>Event end</th><th>Title</th><th>Source</th></tr></thead>
+            <tbody>${eventRows || '<tr><td colspan="4">No upcoming events.</td></tr>'}</tbody>
+          </table>
+        </div>
+        <div class="history-table-wrap">
+          <table>
+            <thead><tr><th>Hour</th><th>Load kWh</th><th>Free</th><th>Axle</th><th>Charge kWh</th><th>SOC end</th></tr></thead>
+            <tbody>${planRows || '<tr><td colspan="6">No hourly plan yet.</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
   _styles(content) {
     return `
       <style>
@@ -325,6 +384,10 @@ class GridPulseCard extends HTMLElement {
         .predicted-bar { background:var(--primary-color); opacity:.85; }
         .actual-bar { background:var(--accent-color,#ff9800); opacity:.85; }
         .history { margin-top:16px; padding-top:12px; border-top:1px solid var(--divider-color); }
+        .charge-plan { margin-top:16px; padding-top:12px; border-top:1px solid var(--divider-color); }
+        .charge-plan-title { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-weight:500; margin-bottom:8px; }
+        .charge-plan-title span,.charge-summary { color:var(--secondary-text-color); font-size:.85rem; }
+        .charge-summary { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
         .history-title { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-weight:500; margin-bottom:8px; }
         .history-title span { color:var(--secondary-text-color); font-size:.85rem; }
         .history-table-wrap { overflow-x:auto; }
@@ -380,6 +443,9 @@ class GridPulseCardEditor extends HTMLElement {
       </label>
       <label>Source sensor entity (optional)
         <input data-key="source" value="${this._escape(this._config.source || '')}">
+      </label>
+      <label>Charge plan sensor entity (optional)
+        <input data-key="charge_plan" value="${this._escape(this._config.charge_plan || '')}">
       </label>
       <label>Card name
         <input data-key="name" value="${this._escape(this._config.name || 'Grid Pulse')}">
