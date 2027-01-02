@@ -19,6 +19,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     ])
     # Inject the module into the Home Assistant frontend on every page load.
     add_extra_js_url(hass, f"/{DOMAIN}_static/GridPulse-card.js")
+    add_extra_js_url(hass, f"/{DOMAIN}_static/GridPulse-plan-card.js")
     return True
 
 

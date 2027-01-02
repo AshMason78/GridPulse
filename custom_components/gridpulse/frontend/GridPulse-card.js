@@ -1,4 +1,4 @@
-class GridPulseCard extends HTMLElement {
+﻿class GridPulseCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
@@ -135,7 +135,7 @@ class GridPulseCard extends HTMLElement {
     const bars = values.map((value, hour) => {
       const height = value !== null ? Math.max(3, (value / max) * 100) : 2;
       return `<span class="bar" style="height:${height}%"
-        title="${String(hour).padStart(2, '0')}:00 — ${value !== null ? value.toFixed(3) : 'Needs 3 weekly samples'} kWh"></span>`;
+        title="${String(hour).padStart(2, '0')}:00 â€” ${value !== null ? value.toFixed(3) : 'Needs 3 weekly samples'} kWh"></span>`;
     }).join('');
     const dayButtons = days.map((day, index) => `
       <button class="day-button${day === selectedDay ? ' selected' : ''}" data-day="${day}">
@@ -147,7 +147,7 @@ class GridPulseCard extends HTMLElement {
     const complete = forecast ? forecast.complete : false;
     const dayTotal = complete
       ? `${total.toFixed(2)} kWh predicted`
-      : `${readyHours}/24 hours ready — collecting data`;
+      : `${readyHours}/24 hours ready â€” collecting data`;
     // Compare the selected forecast against the latest actual same weekday.
     const comparison = this._actualVsPredicted(selectedDay, forecastHours, history);
 

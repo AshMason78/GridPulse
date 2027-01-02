@@ -84,20 +84,32 @@ external automations or future charging updates.
 9. Direct control is optional and only applies the selected control mode after
    acknowledgment and required entity validation.
 
-## Direct battery control
+## Disabled battery automation template
 
-Direct control is optional and disabled by default. The config flow requires
-acknowledgment and a target SOC number plus charge enable switch.
+GridPulse does not alter battery entities in the background.
 
-Selectable modes:
+Copy:
 
-- `schedule_only`: no direct control.
-- `ems_events`: control during free/Axle events.
-- `full_ems`: control continuously.
-- `schedule_and_ems`: existing schedule remains, with event-only EMS control.
+```text
+custom_components/gridpulse/automation_templates/gridpulse_battery_control.yaml
+```
 
-Generic target SOC, charge enable, charge power, and charge mode entities are
-supported. Direct control uses Home Assistant number/switch/select services.
+into a Home Assistant automation or paste it into the automation YAML editor.
+The template is disabled with `initial_state: false`.
+
+Replace:
+
+- `sensor.YOUR_GRIDPULSE_CHARGE_PLAN`
+- `number.YOUR_BATTERY_TARGET_SOC`
+- `switch.YOUR_BATTERY_CHARGE_ENABLE`
+- `number.YOUR_BATTERY_CHARGE_POWER`
+- `select.YOUR_BATTERY_CHARGE_MODE`
+- `YOUR_CHARGE_MODE_OPTION`
+- Replace `3000` with the battery charge power in the entity's native unit.
+
+The template applies target SOC, charge enable, charge power, and charge mode
+when the GridPulse charge plan sensor changes. Enable it manually after
+reviewing the entity links and battery behavior.
 
 ## Lovelace card
 
@@ -128,6 +140,27 @@ are shown as unavailable.
 
 When `charge_plan` is configured, the card displays the target SOC, upcoming
 free/Axle events, expected load, charge required, and 24-hour hourly charge plan.
+
+## Planned-day timeline card
+
+Add a separate manual card:
+
+```yaml
+type: custom:grid-pulse-plan-card
+entity: sensor.gridpulse_charge_plan
+name: GridPulse Planned Day
+show_event_list: true
+```
+
+The planned-day card shows:
+
+- Current and target battery SOC.
+- 24-hour SOC line.
+- Predicted load bars.
+- Planned charge bars.
+- Inferred discharge bars.
+- Free/Axle event bands.
+- Upcoming event table.
 
 The card responds to the dashboard column width. On a Sections dashboard,
 `full_width: true` sets the card to span all grid columns. In a Masonry

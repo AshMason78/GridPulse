@@ -31,23 +31,17 @@
           ,"battery_charge_target": "Battery charge target sensor"
           ,"next_free_start": "Next free-event start sensor"
           ,"next_free_end": "Next free-event end sensor"
-          ,"direct_control_enabled": "Enable direct battery control"
-          ,"direct_control_acknowledged": "I understand direct control may affect battery behavior"
-          ,"control_mode": "Direct battery control mode"
-          ,"target_soc_entity": "Target SOC number entity"
-          ,"charge_enable_entity": "Charge enable switch entity"
-          ,"charge_power_entity": "Charge power number entity"
-          ,"charge_mode_entity": "Charge mode select entity"
-          ,"charge_mode_option": "Charge mode option"
-          ,"normal_mode_option": "Normal mode option"
+          ,"offpeak_calendar": "Offpeak calendar"
+          ,"offpeak_start": "Offpeak start sensor"
+          ,"offpeak_end": "Offpeak end sensor"
+          ,"charge_efficiency": "Charge efficiency sensor"
+          ,"discharge_efficiency": "Discharge efficiency sensor"
         }
       }
     },
     "error": {
       "sensor_unavailable": "The selected sensor is unavailable.",
-      "invalid_sensor": "The selected sensor must be a cumulative kWh energy sensor with a total-increasing state class.",
-      "direct_control_acknowledgement_required": "Acknowledge the direct battery control warning before enabling it.",
-      "direct_control_entities_required": "Direct battery control requires a target SOC number and charge enable switch."
+      "invalid_sensor": "The selected sensor must be a cumulative kWh energy sensor with a total-increasing state class."
     },
     "abort": {
       "already_configured": "GridPulse is already configured for this sensor."

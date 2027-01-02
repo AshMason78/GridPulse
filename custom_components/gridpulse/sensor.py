@@ -30,6 +30,8 @@ from .const import (
     CONF_FREE_CALENDAR,
     CONF_FREE_NOW,
     CONF_MANUAL_CALENDAR,
+    CONF_NEXT_FREE_START,
+    CONF_NEXT_FREE_END,
     CONF_SENSOR,
     CONF_SOC,
 )
@@ -38,6 +40,7 @@ from .helpers import (
     find_entity,
     float_state,
     get_state,
+    parse_datetime,
 )
 from .strategy import GridPulseStrategySensor
 
@@ -107,8 +110,12 @@ class GridPulseSensor(SensorEntity):
         self._supplier_current_rate_entity = config_entry.data.get(CONF_CURRENT_RATE)
         self._supplier_free_now_entity = config_entry.data.get(CONF_FREE_NOW)
         self._supplier_free_calendar_entity = config_entry.data.get(CONF_FREE_CALENDAR)
+        self._supplier_next_free_start = config_entry.data.get(CONF_NEXT_FREE_START)
+        self._supplier_next_free_end = config_entry.data.get(CONF_NEXT_FREE_END)
         self._axle_entities = []
         self._axle_export_entity = config_entry.data.get(CONF_AXLE_EXPORT)
+        self._axle_event_start = None
+        self._axle_event_end = None
         self._discover_device_entities(hass, config_entry)
 
     def _discover_device_entities(
@@ -145,6 +152,30 @@ class GridPulseSensor(SensorEntity):
                     "calendar",
                 )
             )
+            self._supplier_next_free_start = (
+                self._supplier_next_free_start
+                or find_entity(
+                    entries,
+                    (
+                        "next_free_electricity_session_start",
+                        "event_free_start",
+                        "free_start",
+                    ),
+                    "sensor",
+                )
+            )
+            self._supplier_next_free_end = (
+                self._supplier_next_free_end
+                or find_entity(
+                    entries,
+                    (
+                        "next_free_electricity_session_end",
+                        "event_free_end",
+                        "free_end",
+                    ),
+                    "sensor",
+                )
+            )
 
         axle_device = config_entry.data.get(CONF_AXLE_DEVICE)
         if axle_device:
@@ -158,16 +189,48 @@ class GridPulseSensor(SensorEntity):
                     "binary_sensor",
                 )
             )
+            self._axle_event_start = find_entity(
+                entries,
+                ("event_start", "event start"),
+                "sensor",
+            )
+            self._axle_event_end = find_entity(
+                entries,
+                ("event_end", "event end"),
+                "sensor",
+            )
 
     def _entity_state(self, entity_id: str | None) -> str:
         """Return an entity state or an empty string."""
         return get_state(self.hass, entity_id)
 
-    def _exclusion_status(self) -> str | None:
+    def _event_overlap(
+        self,
+        start_entity: str | None,
+        end_entity: str | None,
+        interval_start: datetime,
+        interval_end: datetime,
+    ) -> bool:
+        """Return whether a start/end sensor overlaps the interval."""
+        start = parse_datetime(self._entity_state(start_entity))
+        end = parse_datetime(self._entity_state(end_entity))
+        return bool(start and end and start < interval_end and interval_start < end)
+
+    async def _async_exclusion_status(self, now: datetime) -> str | None:
         """Return why the current interval should be excluded."""
+        interval_start = now - timedelta(hours=1)
+        interval_end = now
         if (
             self._axle_export_entity
             and self._entity_state(self._axle_export_entity) == "on"
+        ):
+            return "excluded_axle_event"
+
+        if self._event_overlap(
+            self._axle_event_start,
+            self._axle_event_end,
+            interval_start,
+            interval_end,
         ):
             return "excluded_axle_event"
 
@@ -189,6 +252,36 @@ class GridPulseSensor(SensorEntity):
                 99.0,
             ) <= 0:
                 return "excluded_current_rate_zero"
+
+        if self._event_overlap(
+            self._supplier_next_free_start,
+            self._supplier_next_free_end,
+            interval_start,
+            interval_end,
+        ):
+            return "excluded_free_event"
+
+        calendar_ids = [
+            self._supplier_free_calendar_entity,
+            self.config_entry.data.get(CONF_MANUAL_CALENDAR),
+        ]
+        calendar_ids = [entity_id for entity_id in calendar_ids if entity_id]
+        if calendar_ids:
+            response = await self.hass.services.async_call(
+                "calendar",
+                "get_events",
+                {
+                    "entity_id": calendar_ids,
+                    "start_date_time": interval_start.isoformat(),
+                    "end_date_time": interval_end.isoformat(),
+                },
+                blocking=True,
+                return_response=True,
+            )
+            if isinstance(response, dict):
+                for calendar_data in response.values():
+                    if isinstance(calendar_data, dict) and calendar_data.get("events"):
+                        return "excluded_free_event"
         return None
 
     async def async_added_to_hass(self) -> None:
@@ -300,7 +393,7 @@ class GridPulseSensor(SensorEntity):
         # History status explains why an interval was recorded or ignored.
         interval_kwh = None
         status = "first_sample"
-        exclusion_status = self._exclusion_status()
+        exclusion_status = await self._async_exclusion_status(now)
         if exclusion_status:
             status = exclusion_status
         # A lower cumulative total usually means the source reset at midnight.

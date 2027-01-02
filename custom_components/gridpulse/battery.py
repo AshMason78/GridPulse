@@ -17,23 +17,19 @@ from .const import (
     CONF_BATTERY_CHARGE_TARGET,
     CONF_BATTERY_MAX_SOC,
     CONF_BATTERY_MIN_SOC,
+    CONF_CHARGE_EFFICIENCY,
     CONF_CURRENT_RATE,
     CONF_CURRENT_STRATEGY,
+    CONF_DISCHARGE_EFFICIENCY,
     CONF_FREE_CALENDAR,
     CONF_FREE_NOW,
     CONF_MANUAL_CALENDAR,
     CONF_NEXT_FREE_END,
     CONF_NEXT_FREE_START,
-    CONF_DIRECT_CONTROL_ENABLED,
-    CONF_DIRECT_CONTROL_ACKNOWLEDGED,
-    CONF_CONTROL_MODE,
-    CONF_TARGET_SOC_ENTITY,
-    CONF_CHARGE_ENABLE_ENTITY,
-    CONF_CHARGE_POWER_ENTITY,
-    CONF_CHARGE_MODE_ENTITY,
-    CONF_CHARGE_MODE_OPTION,
-    CONF_NORMAL_MODE_OPTION,
     CONF_OFF_PEAK,
+    CONF_OFFPEAK_CALENDAR,
+    CONF_OFFPEAK_END,
+    CONF_OFFPEAK_START,
     CONF_SOC,
     CONF_SOLAR_REMAINING,
     CONF_SUPPLIER_DEVICE,
@@ -45,11 +41,14 @@ from .helpers import (
     find_entity,
     float_state,
     get_state,
-    is_on,
     parse_datetime,
 )
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+SIMULATION_MINUTES = 15
+DEFAULT_CHARGE_EFFICIENCY = 0.95
+DEFAULT_DISCHARGE_EFFICIENCY = 0.95
+EVENT_PRIORITY = {"free": 3, "axle": 2, "cheap": 1, "offpeak": 1}
 
 
 class GridPulseChargePlanSensor(SensorEntity):
@@ -76,54 +75,41 @@ class GridPulseChargePlanSensor(SensorEntity):
             "hourly_plan": [],
             "next_charge_window": "",
             "status": "collecting",
-            "direct_control_enabled": False,
-            "control_mode": "schedule_only",
-            "direct_control_acknowledged": False,
-            "last_control_action": "",
+            "simulation_interval_minutes": SIMULATION_MINUTES,
+            "charge_power_kw": 0.0,
+            "charge_efficiency": DEFAULT_CHARGE_EFFICIENCY,
+            "discharge_efficiency": DEFAULT_DISCHARGE_EFFICIENCY,
+            "maximum_achievable_soc": 0.0,
+            "event_policy": "free>axle>cheap>normal",
+            "missing_sensors": [],
         }
         self._unsub_state = None
         self._unsub_timer = None
-        self._linked_entities = []
         self._supplier_entities = []
         self._axle_entities = []
-        # Manual supplier entities remain overrides over device detection.
         self._supplier_current_rate = config_entry.data.get(CONF_CURRENT_RATE)
         self._supplier_free_now = config_entry.data.get(CONF_FREE_NOW)
         self._supplier_free_calendar = config_entry.data.get(CONF_FREE_CALENDAR)
         self._supplier_off_peak = config_entry.data.get(CONF_OFF_PEAK)
-        # Manual next-event sensors remain overrides over supplier device detection.
         self._next_free_start = config_entry.data.get(CONF_NEXT_FREE_START)
         self._next_free_end = config_entry.data.get(CONF_NEXT_FREE_END)
-        # Manual Axle export entity remains an override over device discovery.
+        self._offpeak_calendar = config_entry.data.get(CONF_OFFPEAK_CALENDAR)
+        self._offpeak_start = config_entry.data.get(CONF_OFFPEAK_START)
+        self._offpeak_end = config_entry.data.get(CONF_OFFPEAK_END)
         self._axle_in_progress = config_entry.data.get(CONF_AXLE_EXPORT)
         self._axle_event_start = None
         self._axle_event_end = None
-        self._direct_control_enabled = (
-            config_entry.data.get(CONF_DIRECT_CONTROL_ENABLED, False)
-            and config_entry.data.get(CONF_DIRECT_CONTROL_ACKNOWLEDGED, False)
-        )
-        self._control_mode = config_entry.data.get(
-            CONF_CONTROL_MODE,
-            "schedule_only",
-        )
-        # Device discovery is optional. Manual entity selectors remain overrides.
         self._discover_device_entities()
 
     def _discover_device_entities(self) -> None:
         """Discover supplier/Axle entities from selected devices."""
-        # Read all entities assigned to selected supplier/Axle devices.
         supplier_device = self.config_entry.data.get(CONF_SUPPLIER_DEVICE)
         if supplier_device:
             entries = device_entries(self.hass, supplier_device)
             self._supplier_entities = [entry.entity_id for entry in entries]
-            # Detect current rate/free/offpeak entities from the selected device.
             self._supplier_current_rate = (
                 self._supplier_current_rate
-                or find_entity(
-                    entries,
-                    ("current_rate", "current rate"),
-                    "sensor",
-                )
+                or find_entity(entries, ("current_rate", "current rate"), "sensor")
             )
             self._supplier_free_now = (
                 self._supplier_free_now
@@ -143,13 +129,8 @@ class GridPulseChargePlanSensor(SensorEntity):
             )
             self._supplier_off_peak = (
                 self._supplier_off_peak
-                or find_entity(
-                    entries,
-                    ("off_peak", "off peak"),
-                    "binary_sensor",
-                )
+                or find_entity(entries, ("off_peak", "off peak"), "binary_sensor")
             )
-            # Detect common EDF/Octopus next-free start/end entity patterns.
             self._next_free_start = (
                 self._next_free_start
                 or find_entity(
@@ -183,7 +164,6 @@ class GridPulseChargePlanSensor(SensorEntity):
         if axle_device:
             entries = device_entries(self.hass, axle_device)
             self._axle_entities = [entry.entity_id for entry in entries]
-            # Auto-detect Event in progress only when no manual override exists.
             self._axle_in_progress = (
                 self._axle_in_progress
                 or find_entity(
@@ -204,44 +184,51 @@ class GridPulseChargePlanSensor(SensorEntity):
             )
 
     def _state(self, entity_id: str | None) -> str:
-        """Return an entity state."""
         return get_state(self.hass, entity_id)
 
     def _float(self, entity_id: str | None, default: float) -> float:
-        """Read a numeric entity state."""
         return float_state(self.hass, entity_id, default)
 
+    def _unit(self, entity_id: str | None) -> str:
+        if not entity_id:
+            return ""
+        state = self.hass.states.get(entity_id)
+        return str(state.attributes.get("unit_of_measurement", "")) if state else ""
+
     def _datetime(self, value: str | None) -> datetime | None:
-        """Parse a datetime."""
         return parse_datetime(value)
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to linked entities and update on the hour."""
         await super().async_added_to_hass()
-        self._linked_entities = dedupe(
-            [
-                    self._supplier_current_rate,
-                    self._supplier_free_now,
-                    self._supplier_free_calendar,
-                    self._supplier_off_peak,
-                    self._next_free_start,
-                    self._next_free_end,
-                    self._axle_in_progress,
-                    self._axle_event_start,
-                    self._axle_event_end,
-                    self.config_entry.data.get(CONF_SOC),
-                    self.config_entry.data.get(CONF_BATTERY_MIN_SOC),
-                    self.config_entry.data.get(CONF_BATTERY_MAX_SOC),
-                    self.config_entry.data.get(CONF_BATTERY_CAPACITY),
-                    self.config_entry.data.get(CONF_SOLAR_REMAINING),
-                    self.config_entry.data.get(CONF_BATTERY_CHARGE_POWER),
-                    self.config_entry.data.get(CONF_BATTERY_CHARGE_TARGET),
-                    self.config_entry.data.get(CONF_MANUAL_CALENDAR),
-                    self.config_entry.data.get(CONF_CURRENT_STRATEGY),
-                    *self._supplier_entities,
-                    *self._axle_entities,
-            ]
-        )
+        linked = [
+            self._supplier_current_rate,
+            self._supplier_free_now,
+            self._supplier_free_calendar,
+            self._supplier_off_peak,
+            self._next_free_start,
+            self._next_free_end,
+            self._offpeak_calendar,
+            self._offpeak_start,
+            self._offpeak_end,
+            self._axle_in_progress,
+            self._axle_event_start,
+            self._axle_event_end,
+            self.config_entry.data.get(CONF_SOC),
+            self.config_entry.data.get(CONF_BATTERY_MIN_SOC),
+            self.config_entry.data.get(CONF_BATTERY_MAX_SOC),
+            self.config_entry.data.get(CONF_BATTERY_CAPACITY),
+            self.config_entry.data.get(CONF_SOLAR_REMAINING),
+            self.config_entry.data.get(CONF_BATTERY_CHARGE_POWER),
+            self.config_entry.data.get(CONF_BATTERY_CHARGE_TARGET),
+            self.config_entry.data.get(CONF_CHARGE_EFFICIENCY),
+            self.config_entry.data.get(CONF_DISCHARGE_EFFICIENCY),
+            self.config_entry.data.get(CONF_MANUAL_CALENDAR),
+            self.config_entry.data.get(CONF_CURRENT_STRATEGY),
+            *self._supplier_entities,
+            *self._axle_entities,
+        ]
+        self._linked_entities = dedupe(linked)
         if self._linked_entities:
             self._unsub_state = async_track_state_change_event(
                 self.hass,
@@ -265,7 +252,6 @@ class GridPulseChargePlanSensor(SensorEntity):
         await super().async_will_remove_from_hass()
 
     async def _async_state_changed(self, event) -> None:
-        """Recalculate after a linked entity changes."""
         await self._async_update_plan(dt_util.now())
 
     def _recorder_state(self):
@@ -278,18 +264,18 @@ class GridPulseChargePlanSensor(SensorEntity):
         )
         return self.hass.states.get(entity_id) if entity_id else None
 
-    def _profile_value(self, profile: dict, now: datetime) -> float:
+    def _profile_value(self, profile: dict, timestamp: datetime) -> float:
         """Return exact, hour-average, or overall profile load."""
-        key = f"{DAYS[now.weekday()]}_{now.hour:02d}"
+        key = f"{DAYS[timestamp.weekday()]}_{timestamp.hour:02d}"
         if key in profile:
             return float(profile[key])
-        hour_values = [
+        values = [
             float(value)
             for profile_key, value in profile.items()
-            if profile_key.endswith(f"_{now.hour:02d}")
+            if profile_key.endswith(f"_{timestamp.hour:02d}")
         ]
-        if hour_values:
-            return sum(hour_values) / len(hour_values)
+        if values:
+            return sum(values) / len(values)
         all_values = [float(value) for value in profile.values()]
         return sum(all_values) / len(all_values) if all_values else 0.0
 
@@ -298,13 +284,14 @@ class GridPulseChargePlanSensor(SensorEntity):
         now: datetime,
         end: datetime,
     ) -> list[dict]:
-        """Return all future events from selected supplier/manual calendars."""
-        # Calendar get_events returns every event in the requested 24-hour range.
-        calendar_ids = [
-            self._supplier_free_calendar,
-            self.config_entry.data.get(CONF_MANUAL_CALENDAR),
-        ]
-        calendar_ids = [entity for entity in calendar_ids if entity]
+        """Return every future event from selected calendars."""
+        calendar_ids = dedupe(
+            [
+                self._supplier_free_calendar,
+                self.config_entry.data.get(CONF_MANUAL_CALENDAR),
+                self._offpeak_calendar,
+            ]
+        )
         if not calendar_ids:
             return []
         response = await self.hass.services.async_call(
@@ -320,19 +307,157 @@ class GridPulseChargePlanSensor(SensorEntity):
         )
         events = []
         if isinstance(response, dict):
-            for calendar_data in response.values():
+            for calendar_id, calendar_data in response.items():
                 if isinstance(calendar_data, dict):
                     for event in calendar_data.get("events", []):
+                        event["calendar_id"] = calendar_id
                         events.append(event)
         return events
 
     def _event_datetime(self, event: dict, key: str) -> datetime | None:
-        """Read start/end from calendar event response."""
         value = event.get(key) or event.get(f"{key}_time")
         return self._datetime(value)
 
+    def _merge_events(self, events: list[dict]) -> list[dict]:
+        """Deduplicate exact events and keep overlaps for priority selection."""
+        unique = {}
+        for event in sorted(events, key=lambda item: item["start"]):
+            key = (
+                event.get("start"),
+                event.get("end"),
+                event.get("type"),
+                event.get("source"),
+            )
+            unique[key] = event
+        return list(unique.values())
+
+    def _active_event(
+        self,
+        events: list[dict],
+        timestamp: datetime,
+    ) -> dict | None:
+        """Return highest-priority event active at a timestamp."""
+        active = [
+            event
+            for event in events
+            if self._datetime(event["start"]) <= timestamp
+            and self._datetime(event["end"]) > timestamp
+        ]
+        if not active:
+            return None
+        return max(
+            active,
+            key=lambda event: EVENT_PRIORITY.get(event.get("type"), 0),
+        )
+
+    @staticmethod
+    def _charge_power_kw(raw_power: float, unit: str) -> float:
+        unit = unit.lower()
+        return raw_power / 1000.0 if unit in ("w", "watt", "watts") else raw_power
+
+    def _build_event_list(self, now: datetime, end: datetime) -> list[dict]:
+        """Build upcoming free, offpeak, and Axle events."""
+        events = []
+        next_start = self._datetime(self._state(self._next_free_start))
+        next_end = self._datetime(self._state(self._next_free_end))
+        if next_start and next_end:
+            events.append(
+                {
+                    "start": next_start.isoformat(),
+                    "end": next_end.isoformat(),
+                    "title": "Free Electricity",
+                    "source": "supplier_sensor",
+                    "type": "free",
+                }
+            )
+        axle_start = self._datetime(self._state(self._axle_event_start))
+        axle_end = self._datetime(self._state(self._axle_event_end))
+        if axle_start and axle_end:
+            events.append(
+                {
+                    "start": axle_start.isoformat(),
+                    "end": axle_end.isoformat(),
+                    "title": "Axle Export",
+                    "source": "axle",
+                    "type": "axle",
+                }
+            )
+        offpeak_start = self._datetime(self._state(self._offpeak_start))
+        offpeak_end = self._datetime(self._state(self._offpeak_end))
+        if offpeak_start and offpeak_end:
+            events.append(
+                {
+                    "start": offpeak_start.isoformat(),
+                    "end": offpeak_end.isoformat(),
+                    "title": "Offpeak",
+                    "source": "offpeak_sensor",
+                    "type": "offpeak",
+                }
+            )
+        if not self._offpeak_calendar and not offpeak_start and not offpeak_end:
+            if now.hour >= 23:
+                current_start = now.replace(
+                    hour=23,
+                    minute=0,
+                    second=0,
+                    microsecond=0,
+                )
+                current_end = current_start + timedelta(hours=7)
+            elif now.hour < 6:
+                current_start = (
+                    now - timedelta(days=1)
+                ).replace(hour=23, minute=0, second=0, microsecond=0)
+                current_end = now.replace(
+                    hour=6,
+                    minute=0,
+                    second=0,
+                    microsecond=0,
+                )
+            else:
+                current_start = now.replace(
+                    hour=23,
+                    minute=0,
+                    second=0,
+                    microsecond=0,
+                )
+                current_end = current_start + timedelta(hours=7)
+            events.append(
+                {
+                    "start": current_start.isoformat(),
+                    "end": current_end.isoformat(),
+                    "title": "Offpeak fallback",
+                    "source": "fallback",
+                    "type": "offpeak",
+                }
+            )
+            if current_start <= now:
+                next_start = now.replace(
+                    hour=23,
+                    minute=0,
+                    second=0,
+                    microsecond=0,
+                )
+                if next_start <= now:
+                    next_start += timedelta(days=1)
+                next_end = next_start + timedelta(hours=7)
+                events.append(
+                    {
+                        "start": next_start.isoformat(),
+                        "end": next_end.isoformat(),
+                        "title": "Offpeak fallback",
+                        "source": "fallback",
+                        "type": "offpeak",
+                    }
+                )
+        return [
+            event
+            for event in events
+            if self._datetime(event["end"]) > now
+            and self._datetime(event["start"]) < end
+        ]
+
     async def _async_update_plan(self, now: datetime) -> None:
-        """Calculate target SOC, upcoming events, and 24-hour plan."""
+        """Calculate target SOC, events, and 24-hour plan."""
         now = dt_util.as_local(now)
         end = now + timedelta(hours=24)
         current_soc = self._float(self.config_entry.data.get(CONF_SOC), 50.0)
@@ -347,48 +472,75 @@ class GridPulseChargePlanSensor(SensorEntity):
         capacity = max(
             0.1,
             self._float(
-            self.config_entry.data.get(CONF_BATTERY_CAPACITY),
-            16.0,
+                self.config_entry.data.get(CONF_BATTERY_CAPACITY),
+                16.0,
             ),
         )
         remaining_solar = self._float(
             self.config_entry.data.get(CONF_SOLAR_REMAINING),
             0.0,
         )
-        charge_power = self._float(
+        raw_charge_power = self._float(
             self.config_entry.data.get(CONF_BATTERY_CHARGE_POWER),
             capacity / 4.0,
+        )
+        charge_power = self._charge_power_kw(
+            raw_charge_power,
+            self._unit(self.config_entry.data.get(CONF_BATTERY_CHARGE_POWER)),
         )
         charge_target = self._float(
             self.config_entry.data.get(CONF_BATTERY_CHARGE_TARGET),
             max_soc,
         )
+        charge_efficiency_value = self._float(
+            self.config_entry.data.get(CONF_CHARGE_EFFICIENCY),
+            DEFAULT_CHARGE_EFFICIENCY * 100,
+        )
+        charge_efficiency = (
+            charge_efficiency_value / 100.0
+            if charge_efficiency_value > 1
+            else charge_efficiency_value
+        )
+        discharge_efficiency_value = self._float(
+            self.config_entry.data.get(CONF_DISCHARGE_EFFICIENCY),
+            DEFAULT_DISCHARGE_EFFICIENCY * 100,
+        )
+        discharge_efficiency = (
+            discharge_efficiency_value / 100.0
+            if discharge_efficiency_value > 1
+            else discharge_efficiency_value
+        )
 
         recorder = self._recorder_state()
-        profile = (
-            recorder.attributes.get("profile", {})
-            if recorder
-            else {}
-        )
+        profile = recorder.attributes.get("profile", {}) if recorder else {}
         predicted_load = []
-        for hour in range(24):
-            timestamp = now.replace(minute=0, second=0, microsecond=0) + timedelta(
-                hours=hour
-            )
+        for segment in range(96):
+            timestamp = now.replace(
+                minute=0,
+                second=0,
+                microsecond=0,
+            ) + timedelta(minutes=segment * SIMULATION_MINUTES)
             predicted_load.append(
                 {
                     "timestamp": timestamp.isoformat(),
-                    "load_kwh": self._profile_value(profile, timestamp),
+                    "load_kwh": self._profile_value(profile, timestamp)
+                    * (SIMULATION_MINUTES / 60.0),
                 }
             )
 
         calendar_events = await self._calendar_events(now, end)
-        # Merge calendar, supplier next-event, and Axle event sensors.
         upcoming_events = []
         for event in calendar_events:
             start = self._event_datetime(event, "start")
             finish = self._event_datetime(event, "end")
             if start and finish:
+                calendar_id = event.get("calendar_id", "")
+                event_type = (
+                    "offpeak"
+                    if self._offpeak_calendar
+                    and self._offpeak_calendar in calendar_id
+                    else "free"
+                )
                 upcoming_events.append(
                     {
                         "start": start.isoformat(),
@@ -397,41 +549,12 @@ class GridPulseChargePlanSensor(SensorEntity):
                         or event.get("title")
                         or "Free Electricity",
                         "source": "calendar",
+                        "type": event_type,
                     }
                 )
+        upcoming_events.extend(self._build_event_list(now, end))
+        upcoming_events = self._merge_events(upcoming_events)
 
-        next_start = self._datetime(self._state(self._next_free_start))
-        next_end = self._datetime(self._state(self._next_free_end))
-        if next_start and next_end:
-            upcoming_events.append(
-                {
-                    "start": next_start.isoformat(),
-                    "end": next_end.isoformat(),
-                    "title": "Free Electricity",
-                    "source": "supplier_sensor",
-                }
-            )
-
-        axle_start = self._datetime(self._state(self._axle_event_start))
-        axle_end = self._datetime(self._state(self._axle_event_end))
-        if axle_start and axle_end:
-            upcoming_events.append(
-                {
-                    "start": axle_start.isoformat(),
-                    "end": axle_end.isoformat(),
-                    "title": "Axle Export",
-                    "source": "axle",
-                }
-            )
-
-        upcoming_events.sort(key=lambda event: event["start"])
-        upcoming_events = [
-            event
-            for event in upcoming_events
-            if self._datetime(event["end"]) > now
-        ]
-
-        # Current free/offpeak flags determine whether charging is available now.
         current_free = (
             self._state(self._supplier_free_now) == "on"
             or self._state(self._supplier_free_calendar) == "on"
@@ -439,26 +562,33 @@ class GridPulseChargePlanSensor(SensorEntity):
             or self._float(self._supplier_current_rate, 99.0) <= 0
         )
         current_axle = self._state(self._axle_in_progress) == "on"
-        if current_axle:
-            axle_start = self._datetime(self._state(self._axle_event_start))
-            axle_end = self._datetime(self._state(self._axle_event_end))
-            if axle_start and axle_end:
-                upcoming_events.append(
-                    {
-                        "start": axle_start.isoformat(),
-                        "end": axle_end.isoformat(),
-                        "title": "Axle Export",
-                        "source": "axle",
-                    }
-                )
         current_offpeak = self._state(self._supplier_off_peak) == "on"
-        # A current free/offpeak event starts the charge window now.
+        current_free = current_free or any(
+            event.get("type") == "free"
+            and self._datetime(event["start"]) <= now
+            and self._datetime(event["end"]) > now
+            for event in upcoming_events
+        )
+        current_axle = current_axle or any(
+            event.get("type") == "axle"
+            and self._datetime(event["start"]) <= now
+            and self._datetime(event["end"]) > now
+            for event in upcoming_events
+        )
+        current_offpeak = current_offpeak or any(
+            event.get("type") in ("offpeak", "cheap")
+            and self._datetime(event["start"]) <= now
+            and self._datetime(event["end"]) > now
+            for event in upcoming_events
+        )
+
         next_charge_start = now if current_free or current_offpeak else None
         if not next_charge_start:
             future_events = [
                 self._datetime(event["start"])
                 for event in upcoming_events
-                if self._datetime(event["start"]) > now
+                if event.get("type") in ("free", "offpeak", "cheap")
+                and self._datetime(event["start"]) > now
             ]
             next_charge_start = min(future_events) if future_events else None
         if not next_charge_start:
@@ -471,8 +601,6 @@ class GridPulseChargePlanSensor(SensorEntity):
             if next_charge_start <= now:
                 next_charge_start += timedelta(days=1)
 
-        # Target horizon is the next 23:00 after a current event, or the
-        # upcoming free event start when one is found.
         target_horizon = next_charge_start
         if current_free or current_offpeak:
             target_horizon = now.replace(
@@ -489,55 +617,124 @@ class GridPulseChargePlanSensor(SensorEntity):
             for item in predicted_load
             if self._datetime(item["timestamp"]) < target_horizon
         )
-        charge_required = max(0.0, load_until_window - remaining_solar)
-        # Target SOC covers predicted load until the charge horizon minus solar.
+        future_solar_segments = sum(
+            1
+            for item in predicted_load
+            if 6 <= self._datetime(item["timestamp"]).hour < 18
+            and self._datetime(item["timestamp"]) >= now
+        )
+        remaining_solar_future = (
+            remaining_solar if future_solar_segments else 0.0
+        )
+        charge_required = max(0.0, load_until_window - remaining_solar_future)
         target_soc = current_soc + (charge_required / capacity * 100.0)
         target_soc = max(min_soc, min(max_soc, target_soc))
         target_soc = min(charge_target, target_soc)
+        maximum_achievable_soc = min(
+            max_soc,
+            current_soc + (
+                charge_power
+                * (SIMULATION_MINUTES / 60.0)
+                * charge_efficiency
+                / capacity
+                * 100.0
+            ),
+        )
 
-        # Build one hourly row with load, events, charge, solar, and SOC end.
+        next_free_event = next(
+            (
+                event
+                for event in upcoming_events
+                if event.get("type") == "free"
+                and self._datetime(event["start"]) >= now
+            ),
+            None,
+        )
+        if current_free or next_free_event:
+            free_start = now
+            if current_free and (
+                not next_free_event
+                or self._datetime(next_free_event["start"]) > now
+            ):
+                free_end = now + timedelta(minutes=SIMULATION_MINUTES)
+            elif current_free:
+                free_end = self._datetime(next_free_event["end"])
+            else:
+                free_start = self._datetime(next_free_event["start"])
+                free_end = self._datetime(next_free_event["end"])
+            free_soc = current_soc
+            segment = free_start
+            while segment < free_end:
+                load = self._profile_value(profile, segment) * (
+                    SIMULATION_MINUTES / 60.0
+                )
+                free_soc += (
+                    (
+                        charge_power * (SIMULATION_MINUTES / 60.0)
+                        * charge_efficiency
+                        - load / discharge_efficiency
+                    )
+                    / capacity
+                    * 100.0
+                )
+                free_soc = max(min_soc, min(max_soc, free_soc))
+                segment += timedelta(minutes=SIMULATION_MINUTES)
+            target_soc = max(target_soc, free_soc)
+            target_soc = min(charge_target, target_soc)
+            maximum_achievable_soc = max(maximum_achievable_soc, free_soc)
+
         hourly_plan = []
         soc_end = current_soc
         for item in predicted_load:
             timestamp = self._datetime(item["timestamp"])
             load_kwh = item["load_kwh"]
-            event = next(
-                (
-                    event
-                    for event in upcoming_events
-                    if self._datetime(event["start"]) <= timestamp
-                    and self._datetime(event["end"]) > timestamp
-                ),
-                None,
-            )
+            event = self._active_event(upcoming_events, timestamp)
+            event_type = event.get("type") if event else None
             current_hour = timestamp == now.replace(
                 minute=0,
                 second=0,
                 microsecond=0,
             )
-            free_event = (
-                event is not None and event["source"] != "axle"
-            ) or (current_hour and current_free)
-            axle_event = (
-                event is not None and event["source"] == "axle"
-            ) or (current_hour and current_axle)
-            offpeak_hour = timestamp.hour >= 23 or timestamp.hour < 6
-            charge_allowed = free_event or offpeak_hour or (
-                current_hour and (current_free or current_offpeak)
+            free_event = event_type == "free" or (
+                current_hour and current_free
             )
+            axle_event = event_type == "axle" or (
+                current_hour and current_axle
+            )
+            cheap_event = event_type in ("cheap", "offpeak") or (
+                current_hour
+                and current_offpeak
+                and not current_axle
+            )
+            charge_allowed = free_event or cheap_event
             charge_kwh = 0.0
             if charge_allowed and soc_end < target_soc:
                 required_soc_kwh = (
                     (target_soc - soc_end) / 100.0 * capacity
                 )
-                charge_kwh = min(charge_power, required_soc_kwh)
+                charge_kwh = min(
+                    charge_power * (SIMULATION_MINUTES / 60.0),
+                    required_soc_kwh,
+                )
+            solar_per_segment = (
+                remaining_solar / future_solar_segments
+                if future_solar_segments
+                else 0.0
+            )
             solar_kwh = (
-                remaining_solar / 12.0
+                solar_per_segment
                 if 6 <= timestamp.hour < 18
+                and timestamp >= now
                 else 0.0
             )
             soc_end += (
-                (charge_kwh + solar_kwh - load_kwh) / capacity * 100.0
+                (
+                    charge_kwh * charge_efficiency
+                    + solar_kwh * charge_efficiency
+                    - load_kwh / discharge_efficiency
+                )
+                / capacity
+                * 100.0
             )
             soc_end = max(min_soc, min(max_soc, soc_end))
             hourly_plan.append(
@@ -546,6 +743,7 @@ class GridPulseChargePlanSensor(SensorEntity):
                     "load_kwh": round(load_kwh, 3),
                     "free_event": free_event,
                     "axle_event": axle_event,
+                    "cheap_event": cheap_event,
                     "charge_kwh": round(charge_kwh, 3),
                     "solar_kwh": round(solar_kwh, 3),
                     "soc_end": round(soc_end, 2),
@@ -553,12 +751,6 @@ class GridPulseChargePlanSensor(SensorEntity):
             )
 
         self._attr_native_value = round(target_soc)
-        last_control_action = await self._async_apply_direct_control(
-            current_free,
-            current_axle,
-            target_soc,
-            charge_power,
-        )
         self._attributes = {
             "target_soc": round(target_soc, 2),
             "current_soc": current_soc,
@@ -572,83 +764,24 @@ class GridPulseChargePlanSensor(SensorEntity):
             "hourly_plan": hourly_plan,
             "next_charge_window": next_charge_start.isoformat(),
             "status": "ready" if profile else "no_profile",
-            "direct_control_enabled": self._direct_control_enabled,
-            "control_mode": self._control_mode,
-            "direct_control_acknowledged": self.config_entry.data.get(
-                CONF_DIRECT_CONTROL_ACKNOWLEDGED,
-                False,
-            ),
-            "last_control_action": last_control_action,
+            "simulation_interval_minutes": SIMULATION_MINUTES,
+            "charge_power_kw": round(charge_power, 3),
+            "charge_efficiency": round(charge_efficiency, 3),
+            "discharge_efficiency": round(discharge_efficiency, 3),
+            "maximum_achievable_soc": round(maximum_achievable_soc, 2),
+            "event_policy": "free>axle>cheap>normal",
+            "missing_sensors": [
+                key
+                for key in (
+                    CONF_SOC,
+                    CONF_BATTERY_CAPACITY,
+                    CONF_BATTERY_CHARGE_POWER,
+                )
+                if not self.config_entry.data.get(key)
+            ],
         }
         self.async_write_ha_state()
 
-    async def _async_apply_direct_control(
-        self,
-        current_free: bool,
-        current_axle: bool,
-        target_soc: float,
-        charge_power: float,
-    ) -> str:
-        """Apply opt-in direct battery control for the selected mode."""
-        if not self._direct_control_enabled:
-            return "disabled"
-        if self._control_mode == "schedule_only":
-            return "schedule_only"
-
-        target_entity = self.config_entry.data.get(CONF_TARGET_SOC_ENTITY)
-        enable_entity = self.config_entry.data.get(CONF_CHARGE_ENABLE_ENTITY)
-        power_entity = self.config_entry.data.get(CONF_CHARGE_POWER_ENTITY)
-        mode_entity = self.config_entry.data.get(CONF_CHARGE_MODE_ENTITY)
-        charge_mode = self.config_entry.data.get(CONF_CHARGE_MODE_OPTION)
-        normal_mode = self.config_entry.data.get(CONF_NORMAL_MODE_OPTION)
-        event_control = current_free or current_axle
-        if (
-            self._control_mode in ("ems_events", "schedule_and_ems")
-            and not event_control
-        ):
-            if mode_entity and normal_mode:
-                await self.hass.services.async_call(
-                    "select",
-                    "select_option",
-                    {"entity_id": mode_entity, "option": normal_mode},
-                    blocking=True,
-                )
-            return "normal_mode"
-        if self._control_mode == "full_ems":
-            event_control = True
-
-        if target_entity:
-            await self.hass.services.async_call(
-                "number",
-                "set_value",
-                {"entity_id": target_entity, "value": round(target_soc)},
-                blocking=True,
-            )
-        if power_entity and charge_power:
-            await self.hass.services.async_call(
-                "number",
-                "set_value",
-                {"entity_id": power_entity, "value": charge_power},
-                blocking=True,
-            )
-        if enable_entity:
-            await self.hass.services.async_call(
-                "switch",
-                "turn_on",
-                {"entity_id": enable_entity},
-                blocking=True,
-            )
-        if mode_entity and charge_mode:
-            await self.hass.services.async_call(
-                "select",
-                "select_option",
-                {"entity_id": mode_entity, "option": charge_mode},
-                blocking=True,
-            )
-
-        return self._control_mode
-
     @property
     def extra_state_attributes(self):
-        """Expose charge plan diagnostics."""
         return self._attributes

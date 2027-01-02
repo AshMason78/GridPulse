@@ -27,15 +27,11 @@ from .const import (
     CONF_BATTERY_CHARGE_TARGET,
     CONF_NEXT_FREE_START,
     CONF_NEXT_FREE_END,
-    CONF_DIRECT_CONTROL_ENABLED,
-    CONF_DIRECT_CONTROL_ACKNOWLEDGED,
-    CONF_CONTROL_MODE,
-    CONF_TARGET_SOC_ENTITY,
-    CONF_CHARGE_ENABLE_ENTITY,
-    CONF_CHARGE_POWER_ENTITY,
-    CONF_CHARGE_MODE_ENTITY,
-    CONF_CHARGE_MODE_OPTION,
-    CONF_NORMAL_MODE_OPTION,
+    CONF_OFFPEAK_CALENDAR,
+    CONF_OFFPEAK_START,
+    CONF_OFFPEAK_END,
+    CONF_CHARGE_EFFICIENCY,
+    CONF_DISCHARGE_EFFICIENCY,
     CONF_CURRENT_RATE,
     CONF_CURRENT_STRATEGY,
     CONF_FREE_CALENDAR,
@@ -45,6 +41,48 @@ from .const import (
     CONF_OFF_PEAK,
     CONF_SENSOR,
     CONF_SOC,
+)
+
+STRATEGY_ENTITY_FIELDS = {
+    CONF_CURRENT_RATE: "sensor",
+    CONF_OFF_PEAK: "binary_sensor",
+    CONF_FREE_NOW: "binary_sensor",
+    CONF_FREE_CALENDAR: "calendar",
+    CONF_MANUAL_CALENDAR: "calendar",
+    CONF_SOC: "sensor",
+    CONF_AXLE_EXPORT: "binary_sensor",
+    CONF_MANUAL_CHARGE: "input_boolean",
+    CONF_CURRENT_STRATEGY: "sensor",
+    CONF_BATTERY_MIN_SOC: "sensor",
+    CONF_BATTERY_MAX_SOC: "sensor",
+    CONF_BATTERY_CAPACITY: "sensor",
+    CONF_SOLAR_REMAINING: "sensor",
+    CONF_BATTERY_CHARGE_POWER: ["sensor", "number"],
+    CONF_BATTERY_CHARGE_TARGET: ["sensor", "number"],
+    CONF_NEXT_FREE_START: "sensor",
+    CONF_NEXT_FREE_END: "sensor",
+    CONF_OFFPEAK_CALENDAR: "calendar",
+    CONF_OFFPEAK_START: "sensor",
+    CONF_OFFPEAK_END: "sensor",
+    CONF_CHARGE_EFFICIENCY: "sensor",
+    CONF_DISCHARGE_EFFICIENCY: "sensor",
+}
+
+STRATEGY_SCHEMA = vol.Schema(
+    {
+        **{
+            vol.Optional(key): selector.EntitySelector(
+                EntitySelectorConfig(domain=domain)
+            )
+            for key, domain in STRATEGY_ENTITY_FIELDS.items()
+        },
+        vol.Optional(CONF_AXLE_DEVICE): selector.DeviceSelector(
+            DeviceSelectorConfig()
+        ),
+        vol.Optional(CONF_SUPPLIER_DEVICE): selector.DeviceSelector(
+            DeviceSelectorConfig()
+        ),
+    }
 )
 
 
@@ -111,120 +149,13 @@ class GridPulseConfigFlow(config_entries.ConfigFlow, domain="gridpulse"):
 
     async def async_step_strategy(self, user_input=None):
         """Configure optional raw entities used by GridPulse Energy Strategy."""
-        errors = {}
         if user_input is not None:
-            direct_enabled = user_input.get(CONF_DIRECT_CONTROL_ENABLED, False)
-            acknowledged = user_input.get(
-                CONF_DIRECT_CONTROL_ACKNOWLEDGED,
-                False,
+            return self.async_create_entry(
+                title=f"GridPulse ({self._source_sensor})",
+                data={CONF_SENSOR: self._source_sensor, **user_input},
             )
-            control_mode = user_input.get(CONF_CONTROL_MODE, "schedule_only")
-            if direct_enabled and control_mode != "schedule_only" and not acknowledged:
-                errors["base"] = "direct_control_acknowledgement_required"
-            elif direct_enabled and control_mode != "schedule_only" and (
-                not user_input.get(CONF_TARGET_SOC_ENTITY)
-                or not user_input.get(CONF_CHARGE_ENABLE_ENTITY)
-            ):
-                errors["base"] = "direct_control_entities_required"
-            else:
-                return self.async_create_entry(
-                    title=f"GridPulse ({self._source_sensor})",
-                    data={CONF_SENSOR: self._source_sensor, **user_input},
-                )
 
         return self.async_show_form(
             step_id="strategy",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(CONF_CURRENT_RATE): selector.EntitySelector(
-                        EntitySelectorConfig(domain="sensor")
-                    ),
-                    vol.Optional(CONF_OFF_PEAK): selector.EntitySelector(
-                        EntitySelectorConfig(domain="binary_sensor")
-                    ),
-                    vol.Optional(CONF_FREE_NOW): selector.EntitySelector(
-                        EntitySelectorConfig(domain="binary_sensor")
-                    ),
-                    vol.Optional(CONF_FREE_CALENDAR): selector.EntitySelector(
-                        EntitySelectorConfig(domain="calendar")
-                    ),
-                    vol.Optional(CONF_MANUAL_CALENDAR): selector.EntitySelector(
-                        EntitySelectorConfig(domain="calendar")
-                    ),
-                    vol.Optional(CONF_SOC): selector.EntitySelector(
-                        EntitySelectorConfig(domain="sensor")
-                    ),
-                    vol.Optional(CONF_AXLE_EXPORT): selector.EntitySelector(
-                        EntitySelectorConfig(domain="binary_sensor")
-                    ),
-                    vol.Optional(CONF_AXLE_DEVICE): selector.DeviceSelector(
-                        # Generic device selector because Axle's integration domain
-                        # may differ between installations and releases.
-                        DeviceSelectorConfig()
-                    ),
-                    vol.Optional(CONF_SUPPLIER_DEVICE): selector.DeviceSelector(
-                        # Generic selector: the user chooses the EDF or Octopus
-                        # device shown in Home Assistant.
-                        DeviceSelectorConfig()
-                    ),
-                    vol.Optional(CONF_MANUAL_CHARGE): selector.EntitySelector(
-                        EntitySelectorConfig(domain="input_boolean")
-                    ),
-                    vol.Optional(CONF_CURRENT_STRATEGY): selector.EntitySelector(
-                        EntitySelectorConfig(domain="sensor")
-                    ),
-                    vol.Optional(CONF_BATTERY_MIN_SOC): selector.EntitySelector(
-                        EntitySelectorConfig(domain="sensor")
-                    ),
-                    vol.Optional(CONF_BATTERY_MAX_SOC): selector.EntitySelector(
-                        EntitySelectorConfig(domain="sensor")
-                    ),
-                    vol.Optional(CONF_BATTERY_CAPACITY): selector.EntitySelector(
-                        EntitySelectorConfig(domain="sensor")
-                    ),
-                    vol.Optional(CONF_SOLAR_REMAINING): selector.EntitySelector(
-                        EntitySelectorConfig(domain="sensor")
-                    ),
-                    vol.Optional(CONF_BATTERY_CHARGE_POWER): selector.EntitySelector(
-                        EntitySelectorConfig(domain=["sensor", "number"])
-                    ),
-                    vol.Optional(CONF_BATTERY_CHARGE_TARGET): selector.EntitySelector(
-                        EntitySelectorConfig(domain=["sensor", "number"])
-                    ),
-                    vol.Optional(CONF_NEXT_FREE_START): selector.EntitySelector(
-                        EntitySelectorConfig(domain="sensor")
-                    ),
-                    vol.Optional(CONF_NEXT_FREE_END): selector.EntitySelector(
-                        EntitySelectorConfig(domain="sensor")
-                    ),
-                    vol.Optional(CONF_DIRECT_CONTROL_ENABLED, default=False): bool,
-                    vol.Optional(
-                        CONF_DIRECT_CONTROL_ACKNOWLEDGED,
-                        default=False,
-                    ): bool,
-                    vol.Optional(CONF_CONTROL_MODE, default="schedule_only"): vol.In(
-                        [
-                            "schedule_only",
-                            "ems_events",
-                            "full_ems",
-                            "schedule_and_ems",
-                        ]
-                    ),
-                    vol.Optional(CONF_TARGET_SOC_ENTITY): selector.EntitySelector(
-                        EntitySelectorConfig(domain="number")
-                    ),
-                    vol.Optional(CONF_CHARGE_ENABLE_ENTITY): selector.EntitySelector(
-                        EntitySelectorConfig(domain="switch")
-                    ),
-                    vol.Optional(CONF_CHARGE_POWER_ENTITY): selector.EntitySelector(
-                        EntitySelectorConfig(domain="number")
-                    ),
-                    vol.Optional(CONF_CHARGE_MODE_ENTITY): selector.EntitySelector(
-                        EntitySelectorConfig(domain="select")
-                    ),
-                    vol.Optional(CONF_CHARGE_MODE_OPTION): str,
-                    vol.Optional(CONF_NORMAL_MODE_OPTION): str,
-                }
-            ),
-            errors=errors,
+            data_schema=STRATEGY_SCHEMA,
         )

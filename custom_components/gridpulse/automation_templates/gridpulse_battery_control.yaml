@@ -1,0 +1,28 @@
+alias: GridPulse Battery Control Template
+description: Disabled full-mode template. Replace all YOUR_* placeholders before enabling.
+initial_state: false
+mode: restart
+trigger:
+  - platform: state
+    entity_id: sensor.YOUR_GRIDPULSE_CHARGE_PLAN
+action:
+  - variables:
+      target_soc: "{{ state_attr('sensor.YOUR_GRIDPULSE_CHARGE_PLAN', 'target_soc') | float(0) }}"
+  - service: number.set_value
+    target:
+      entity_id: number.YOUR_BATTERY_TARGET_SOC
+    data:
+      value: "{{ target_soc | round(0) }}"
+  - service: switch.turn_on
+    target:
+      entity_id: switch.YOUR_BATTERY_CHARGE_ENABLE
+  - service: number.set_value
+    target:
+      entity_id: number.YOUR_BATTERY_CHARGE_POWER
+    data:
+      value: 3000
+  - service: select.select_option
+    target:
+      entity_id: select.YOUR_BATTERY_CHARGE_MODE
+    data:
+      option: "YOUR_CHARGE_MODE_OPTION"

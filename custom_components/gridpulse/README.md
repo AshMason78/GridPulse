@@ -19,7 +19,9 @@ A custom Home Assistant component for monitoring and recording energy usage.
 - Selecting an EDF/Octopus supplier device links every entity assigned to that device.
 - Each config entry creates a `GridPulse Charge Plan` sensor.
 - The charge plan is event-aware and exposes a 24-hour target/charge plan.
-- Direct battery control is optional, acknowledged, and selectable by mode.
+- Battery control is provided as a disabled automation YAML template.
+- Replace `3000` in the template with the battery charge power in the entity's native unit.
+- Replace `sensor.YOUR_GRIDPULSE_CHARGE_PLAN` with the exact charge-plan entity ID from Developer Tools → States.
 
 ## Lovelace card
 
@@ -48,6 +50,9 @@ actual selected weekday found in raw history.
 
 When `charge_plan` is configured, the card displays target SOC, upcoming
 events, expected load, charge required, and the 24-hour charge plan.
+
+Use `custom:grid-pulse-plan-card` for a separate 24-hour SOC/load/charge/
+discharge/event timeline.
 
 The card responds to the dashboard column width. `full_width: true` spans all
 columns on a Sections dashboard. Masonry dashboards cannot span a card across
