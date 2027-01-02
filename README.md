@@ -15,6 +15,32 @@ Copy `custom_components/gridpulse` into your Home Assistant `custom_components` 
 
 The integration records one hourly usage value per weekday/hour, persists the profile, and exposes a power sensor with a predicted kW value.
 
+## GridPulse Energy Strategy sensor
+
+Each config entry also creates `sensor.gridpulse_energy_strategy`. The strategy
+step links optional supplier, battery, Axle, and manual-rate entities.
+
+The strategy sensor accepts:
+
+- Raw supplier current-rate, off-peak, free-now, and calendar entities.
+- EDF/Octopus supplier device (all entities from the selected device are linked).
+- Battery state-of-charge.
+- Axle export event.
+- Axle Energy device (all entities from the selected device are linked).
+- Manual cheap-rate input_boolean.
+- Current strategy sensor.
+
+The sensor state is one of:
+
+- `Free_Charge`
+- `Max_Export`
+- `Cheap_Charge`
+- `Self_Consumption`
+
+The strategy sensor attributes expose the resolved off-peak/free/SOC/Axle/manual
+flags, all selected Axle/supplier device entities, detected supplier entities,
+the detected Event in progress entity, and the selected source.
+
 ## Lovelace card
 
 Add a manual card:

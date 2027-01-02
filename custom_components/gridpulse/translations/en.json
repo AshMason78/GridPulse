@@ -7,6 +7,23 @@
         "data": {
           "sensor": "Energy sensor"
         }
+      },
+      "strategy": {
+        "title": "Configure GridPulse Energy Strategy",
+        "description": "Link optional supplier, battery, Axle, and manual-rate entities.",
+        "data": {
+          "current_rate": "Supplier current rate sensor",
+          "off_peak": "Supplier off-peak binary sensor",
+          "free_now": "Supplier free-now binary sensor",
+          "free_calendar": "Supplier free-electricity calendar",
+          "manual_calendar": "Manual free-electricity calendar",
+          "soc": "Battery state-of-charge sensor",
+          "axle_export": "Axle export event binary sensor",
+          "axle_device": "Axle Energy device",
+          "supplier_device": "EDF/Octopus supplier device",
+          "manual_charge": "Manual cheap-rate input_boolean",
+          "current_strategy": "Current strategy sensor"
+        }
       }
     },
     "error": {

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07111f"/>
+      <stop offset="1" stop-color="#102d47"/>
+    </linearGradient>
+    <linearGradient id="pulse" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#00d4ff"/>
+      <stop offset=".55" stop-color="#28a8ff"/>
+      <stop offset="1" stop-color="#7c4dff"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="496" height="240" rx="52" fill="url(#bg)" stroke="#1f5877" stroke-width="3"/>
+  <g opacity=".14" stroke="#64dfff" stroke-width="1">
+    <path d="M35 40H485M35 72H485M35 104H485M35 136H485M35 168H485M35 200H485"/>
+    <path d="M35 40V200M67 40V200M99 40V200M131 40V200M163 40V200M195 40V200M227 40V200M259 40V200M291 40V200M323 40V200M355 40V200M387 40V200M419 40V200M451 40V200M483 40V200"/>
+  </g>
+  <rect x="40" y="68" width="68" height="84" rx="12" fill="#0d2235" stroke="#70e8ff" stroke-width="4"/>
+  <rect x="108" y="87" width="8" height="46" rx="4" fill="#70e8ff"/>
+  <path d="M79 78L59 116H77L66 148L96 104H78Z" fill="#ffd166" filter="url(#glow)"/>
+  <text x="145" y="112" fill="#ffffff" font-family="Segoe UI,Arial,sans-serif" font-size="54" font-weight="700" letter-spacing="2">GRID</text>
+  <text x="292" y="112" fill="#28a8ff" font-family="Segoe UI,Arial,sans-serif" font-size="54" font-weight="700" letter-spacing="2">PULSE</text>
+  <path d="M145 145H175L193 122L216 166L240 137L260 145H475" fill="none" stroke="url(#pulse)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <circle cx="145" cy="145" r="5" fill="#00d4ff"/>
+  <circle cx="475" cy="145" r="5" fill="#7c4dff"/>
+  <g fill="#28a8ff" opacity=".9">
+    <rect x="165" y="192" width="9" height="25" rx="3"/>
+    <rect x="181" y="180" width="9" height="37" rx="3"/>
+    <rect x="197" y="166" width="9" height="51" rx="3"/>
+    <rect x="213" y="176" width="9" height="41" rx="3"/>
+    <rect x="229" y="154" width="9" height="63" rx="3"/>
+    <rect x="245" y="168" width="9" height="49" rx="3"/>
+    <rect x="261" y="146" width="9" height="71" rx="3"/>
+    <rect x="277" y="158" width="9" height="59" rx="3"/>
+    <rect x="293" y="135" width="9" height="82" rx="3"/>
+    <rect x="309" y="148" width="9" height="69" rx="3"/>
+    <rect x="325" y="125" width="9" height="92" rx="3"/>
+    <rect x="341" y="142" width="9" height="75" rx="3"/>
+    <rect x="357" y="117" width="9" height="100" rx="3"/>
+    <rect x="373" y="137" width="9" height="80" rx="3"/>
+    <rect x="389" y="109" width="9" height="108" rx="3"/>
+    <rect x="405" y="130" width="9" height="87" rx="3"/>
+    <rect x="421" y="101" width="9" height="116" rx="3"/>
+    <rect x="437" y="123" width="9" height="94" rx="3"/>
+    <rect x="453" y="95" width="9" height="122" rx="3"/>
+  </g>
+</svg>

@@ -12,6 +12,10 @@ A custom Home Assistant component for monitoring and recording energy usage.
 - GridPulse records hourly usage and predicts the current power draw.
 - Select a weekday in the custom card to view its 24-hour typical-day forecast.
 - A full day is ready after each hour has at least three weekly samples.
+- Each config entry creates a `GridPulse Energy Strategy` sensor.
+- The config flow links individual supplier, battery, Axle, and manual-rate entities.
+- Selecting an Axle Energy device links every entity assigned to that device.
+- Selecting an EDF/Octopus supplier device links every entity assigned to that device.
 
 ## Lovelace card
 

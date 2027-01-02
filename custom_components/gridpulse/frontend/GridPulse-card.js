@@ -7,9 +7,10 @@ class GridPulseCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config || !config.entity) {
-      throw new Error('GridPulse card requires an entity');
+    if (!config) {
+      throw new Error('GridPulse card configuration is required');
     }
+    // Merge defaults with dashboard YAML so omitted options remain simple.
     this._config = {
       name: 'Grid Pulse',
       show_profile: true,
@@ -19,6 +20,7 @@ class GridPulseCard extends HTMLElement {
       day: null,
       ...config,
     };
+    // Sections dashboards can span all columns when full_width is enabled.
     this.classList.toggle('full-width', this._config.full_width === true);
     this.render();
   }
@@ -36,10 +38,17 @@ class GridPulseCard extends HTMLElement {
   }
 
   render() {
-    if (!this._hass || !this._config.entity) {
+    if (!this._hass) {
+      return;
+    }
+    if (!this._config.entity) {
+      this.shadowRoot.innerHTML = this._styles(
+        '<div class="error">Select a GridPulse sensor entity in the card editor.</div>'
+      );
       return;
     }
 
+    // The entity is selected in YAML or the card editor.
     const state = this._hass.states[this._config.entity];
     if (!state) {
       this.shadowRoot.innerHTML = this._styles(
@@ -48,9 +57,11 @@ class GridPulseCard extends HTMLElement {
       return;
     }
 
+    // Sensor attributes contain the learned profile, forecasts, and history.
     const profile = state.attributes.profile || {};
     const dayForecasts = state.attributes.day_forecasts || {};
     const history = state.attributes.history || [];
+    // Source is optional; the card can display prediction/history without it.
     const source = this._config.source
       ? this._hass.states[this._config.source]
       : null;
@@ -59,6 +70,7 @@ class GridPulseCard extends HTMLElement {
     const sourceValue = source
       ? `${source.state}${source.attributes.unit_of_measurement ? ` ${source.attributes.unit_of_measurement}` : ''}`
       : 'Not configured';
+    // Forecast and history sections are independently configurable.
     const profileHtml = this._config.show_profile
       ? this._profileHtml(dayForecasts, profile, history)
       : '';
@@ -86,6 +98,7 @@ class GridPulseCard extends HTMLElement {
         ${historyHtml}
       </ha-card>
     `);
+    // Attach buttons after rendering because the shadow DOM is replaced.
     this.shadowRoot.querySelectorAll('.day-button').forEach((button) => {
       button.addEventListener('click', () => this._selectDay(button.dataset.day));
     });
@@ -99,6 +112,7 @@ class GridPulseCard extends HTMLElement {
     const labels = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const now = new Date();
     const currentDay = days[now.getDay() === 0 ? 6 : now.getDay() - 1];
+    // User selection takes priority, then YAML day, then current weekday.
     const selectedDay = this._selectedDay || this._config.day || currentDay;
     const forecast = dayForecasts[selectedDay];
     const forecastHours = forecast && forecast.hours ? forecast.hours : null;
@@ -126,6 +140,7 @@ class GridPulseCard extends HTMLElement {
     const dayTotal = complete
       ? `${total.toFixed(2)} kWh predicted`
       : `${readyHours}/24 hours ready — collecting data`;
+    // Compare the selected forecast against the latest actual same weekday.
     const comparison = this._actualVsPredicted(selectedDay, forecastHours, history);
 
     return `
@@ -146,10 +161,12 @@ class GridPulseCard extends HTMLElement {
     const dateKeys = new Set();
     const recordsByDate = {};
 
+    // Each history timestamp is an update at the end of an interval.
     history.forEach((record) => {
       if (!record.timestamp || !record.bucket || record.interval_kwh === null) {
         return;
       }
+      // Move from update time to the interval start for weekday/date grouping.
       const intervalStart = new Date(record.timestamp);
       intervalStart.setHours(intervalStart.getHours() - 1);
       const recordDay = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][intervalStart.getDay()];
@@ -167,6 +184,7 @@ class GridPulseCard extends HTMLElement {
       recordsByDate[dateKey][hour] = record.interval_kwh;
     });
 
+    // Use the most recent complete date group for that weekday.
     const latestDate = Array.from(dateKeys).sort().pop();
     const actual = latestDate ? recordsByDate[latestDate] : {};
     const predictedValues = Array.from({ length: 24 }, (_, hour) => {
@@ -237,6 +255,7 @@ class GridPulseCard extends HTMLElement {
     const pageCount = Math.max(1, Math.ceil(history.length / pageSize));
     const page = Math.min(this._historyPageNumber || 0, pageCount - 1);
     const start = page * pageSize;
+    // Newest records first; 50 rows per page keeps the table manageable.
     const rows = history.slice().reverse().slice(start, start + pageSize).map((record) => `
       <tr>
         <td>${this._escape(record.timestamp || '')}</td>
@@ -329,18 +348,95 @@ class GridPulseCard extends HTMLElement {
       ${content}
     `;
   }
+
+  // Lovelace calls this to display the card's configuration editor.
+  static getConfigElement() {
+    return document.createElement('grid-pulse-card-editor');
+  }
 }
 
+class GridPulseCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._config = {};
+  }
+
+  setConfig(config) {
+    this._config = config || {};
+    this.render();
+  }
+
+  render() {
+    this.shadowRoot.innerHTML = `
+      <style>
+        label { display:block; margin:10px 0; }
+        input,select { width:100%; box-sizing:border-box; padding:8px; }
+        .check { display:flex; align-items:center; gap:8px; }
+        .check input { width:auto; }
+      </style>
+      <label>GridPulse sensor entity
+        <input data-key="entity" value="${this._escape(this._config.entity || '')}">
+      </label>
+      <label>Source sensor entity (optional)
+        <input data-key="source" value="${this._escape(this._config.source || '')}">
+      </label>
+      <label>Card name
+        <input data-key="name" value="${this._escape(this._config.name || 'Grid Pulse')}">
+      </label>
+      <label>Selected day
+        <select data-key="day">
+          ${['', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) =>
+            `<option value="${day}"${(this._config.day || '') === day ? ' selected' : ''}>${day || 'Current day'}</option>`
+          ).join('')}
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" data-key="show_profile"${this._config.show_profile !== false ? ' checked' : ''}>Show forecast</label>
+      <label class="check"><input type="checkbox" data-key="show_source"${this._config.show_source !== false ? ' checked' : ''}>Show source sensor</label>
+      <label class="check"><input type="checkbox" data-key="show_history"${this._config.show_history !== false ? ' checked' : ''}>Show raw history table</label>
+      <label class="check"><input type="checkbox" data-key="full_width"${this._config.full_width ? ' checked' : ''}>Full width on Sections dashboard</label>
+    `;
+    this.shadowRoot.querySelectorAll('input,select').forEach((input) => {
+      input.addEventListener('input', () => this._changed());
+      input.addEventListener('change', () => this._changed());
+    });
+  }
+
+  // Emit Lovelace's standard config-changed event.
+  _changed() {
+    const config = { type: 'custom:grid-pulse-card-v2' };
+    this.shadowRoot.querySelectorAll('[data-key]').forEach((input) => {
+      const key = input.dataset.key;
+      if (input.type === 'checkbox') {
+        config[key] = input.checked;
+      } else if (input.value) {
+        config[key] = input.value;
+      }
+    });
+    this.dispatchEvent(new CustomEvent('config-changed', {
+      detail: { config },
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
+  _escape(value) {
+    const element = document.createElement('span');
+    element.textContent = String(value);
+    return element.innerHTML;
+  }
+}
+
+// Register the current card element only once.
 if (!customElements.get('grid-pulse-card-v2')) {
   customElements.define('grid-pulse-card-v2', GridPulseCard);
 }
-if (!customElements.get('grid-pulse-card')) {
-  customElements.define(
-    'grid-pulse-card',
-    class GridPulseCardLegacy extends GridPulseCard {}
-  );
+// The editor is a separate custom element from the card itself.
+if (!customElements.get('grid-pulse-card-editor')) {
+  customElements.define('grid-pulse-card-editor', GridPulseCardEditor);
 }
 
+// Register with Lovelace's card picker.
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: 'grid-pulse-card-v2',
